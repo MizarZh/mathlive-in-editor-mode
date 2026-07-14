@@ -69,9 +69,12 @@ export function setupMathLiveInputSync(options: InputSyncOptions): void {
 		getEquation,
 		onEquationChange,
 	} = options;
-	mfe.dataset.initialValue = initialValue;
+	let editInitialValue = initialValue;
+	mfe.dataset.initialValue = editInitialValue;
 	let focusedPreviousComposing: number | undefined;
 	const beginCompositionGuard = () => {
+		editInitialValue = getEquation();
+		mfe.dataset.initialValue = editInitialValue;
 		if (!preserveWidgetDom || focusedPreviousComposing !== undefined) return;
 		const inputState = getCodeMirrorInputState(view);
 		if (!inputState) return;
@@ -136,11 +139,11 @@ export function setupMathLiveInputSync(options: InputSyncOptions): void {
 		if (
 			!Number.isNaN(from) && !Number.isNaN(to) && from >= 0 &&
 			to >= from && to <= view.state.doc.length &&
-			view.state.doc.sliceString(from, to) !== initialValue
+			view.state.doc.sliceString(from, to) !== editInitialValue
 		) {
-			dispatchChange(initialValue);
+			dispatchChange(editInitialValue);
 		}
-		mfe.setValue(initialValue);
+		mfe.setValue(editInitialValue);
 		mfe.dataset.hasUnsavedChanges = "false";
 		mfe.blur();
 		event.preventDefault();

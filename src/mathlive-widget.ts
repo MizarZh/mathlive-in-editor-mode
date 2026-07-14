@@ -108,7 +108,9 @@ export class MathLiveWidget extends WidgetType {
 			mfe,
 			view,
 			settings: this.settings,
-			preserveWidgetDom: initialPositions.decorationSide < 0,
+			// Rendered callouts can own block widgets even when the formula does not
+			// share its decoration position with the following cursor.
+			preserveWidgetDom: !this.isInline || initialPositions.decorationSide < 0,
 			refreshInlinePreview,
 			initialValue: this.equation,
 			getEquation: () => this.equation,

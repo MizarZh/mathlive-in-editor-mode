@@ -11,7 +11,9 @@ edit them with the plugin turned off.
 1. Open a note in editing mode and type `$$x^2 + y^2 = z^2$$` on its own line.
 2. Click the MathLive field below the equation and edit the expression.
 3. Click outside the field to finish. To cancel your changes, press **Escape**
-   while the field still has focus.
+   while the field still has focus. If a menu is open, Escape closes it first.
+   During LaTeX command entry or input method composition, MathLive or your
+   input method handles Escape first.
 
 By default, the plugin updates the LaTeX in your note as you type. Turn off
 **Update LaTeX as you type** to write changes only when you leave the field.

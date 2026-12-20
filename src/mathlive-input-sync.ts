@@ -2,6 +2,7 @@ import { Annotation } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import type { MathfieldElement } from "mathlive";
 import { finishRenderMath, renderMath } from "obsidian";
+import { getOpenMenus } from "./mathlive-menu-controller";
 import type { MathLiveEditorModePluginSettings } from "./settings-model";
 
 interface InputSyncOptions {
@@ -149,7 +150,9 @@ export function setupMathLiveInputSync(options: InputSyncOptions): void {
 	mfe.addEventListener("blur", onDeferredBlur);
 
 	const onKeydown = (event: KeyboardEvent) => {
-		if (event.key !== "Escape") return;
+		// Let the IME, command completion and open menus handle their own Escape.
+		if (event.key !== "Escape" || event.defaultPrevented || event.isComposing ||
+			mfe.mode === "latex" || getOpenMenus(mfe).length > 0) return;
 		const from = parseInt(mfe.dataset.from ?? "", 10);
 		const to = parseInt(mfe.dataset.to ?? "", 10);
 		if (
@@ -165,7 +168,8 @@ export function setupMathLiveInputSync(options: InputSyncOptions): void {
 		event.preventDefault();
 		event.stopPropagation();
 	};
-	mfe.addEventListener("keydown", onKeydown);
+	// Cancel before MathLive switches the field from math to LaTeX mode.
+	mfe.addEventListener("keydown", onKeydown, true);
 
 	const cleanup = () => {
 		if (inputSyncCleanups.get(mfe) !== cleanup) return;
@@ -174,7 +178,7 @@ export function setupMathLiveInputSync(options: InputSyncOptions): void {
 		mfe.removeEventListener("blur", endCompositionGuard);
 		mfe.removeEventListener("input", onInput);
 		mfe.removeEventListener("blur", onDeferredBlur);
-		mfe.removeEventListener("keydown", onKeydown);
+		mfe.removeEventListener("keydown", onKeydown, true);
 		endCompositionGuard();
 	};
 	inputSyncCleanups.set(mfe, cleanup);

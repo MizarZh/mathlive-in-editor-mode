@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Fixed lost input after cancelling an edit with Escape and replacing the equation using Select All or Ctrl+A. Open menus, LaTeX commands and active input methods now handle Escape first.
+
 ### Changed
 
 - Updated MathLive from 0.110.0 to 0.111.4 for security and editing fixes. MathLive no longer bundles the Compute Engine or its Evaluate, Simplify, and Solve menu commands.

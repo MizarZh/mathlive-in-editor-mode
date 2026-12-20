@@ -11,7 +11,7 @@ interface DocumentMenuState {
 const documentMenuStates = new WeakMap<Document, DocumentMenuState>();
 const menuCleanups = new WeakMap<MathfieldElement, MenuCleanup>();
 
-function getOpenMenus(mfe: MathfieldElement): HTMLElement[] {
+export function getOpenMenus(mfe: MathfieldElement): HTMLElement[] {
 	return Array.from(
 		mfe.shadowRoot?.querySelectorAll<HTMLElement>(
 			'menu[part~="ui-menu-container"]'

@@ -9,7 +9,7 @@ import {
 	Global,
 	parseMathLiveSettings,
 } from "./settings-model";
-import { MathLiveEditorModeSettingsTab } from "./setting";
+import { MathLiveEditorModeSettingsTab, TOGGLE_FIELDS_NAME } from "./setting";
 
 export default class MathLiveInEditorMode extends Plugin {
 	settings: MathLiveEditorModePluginSettings;
@@ -43,7 +43,7 @@ export default class MathLiveInEditorMode extends Plugin {
 
 		this.addCommand({
 			id: "toggle-mathfield",
-			name: "Toggle MathLive block",
+			name: TOGGLE_FIELDS_NAME,
 			editorCallback: async (editor, view) => {
 				this.settings.display = !this.settings.display;
 				// console.log("toggle mathlive block display");

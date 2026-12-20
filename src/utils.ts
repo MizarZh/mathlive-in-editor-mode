@@ -1,5 +1,4 @@
 import { parse as json5parse } from "json5";
-import { Notice } from "obsidian";
 import { MacroDictionary } from "mathlive";
 
 export function macros2newcommands(macros: string): string {
@@ -26,7 +25,6 @@ export function macros2newcommands(macros: string): string {
 		}
 		return newcommandList.join("\n");
 	} catch (e) {
-		new Notice("MathLive: Incorrect macro settings.");
 		console.error(e);
 		return "";
 	}

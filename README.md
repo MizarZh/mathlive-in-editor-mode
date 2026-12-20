@@ -1,41 +1,130 @@
 # MathLive in Editor Mode
 
-[MathLive](https://github.com/arnog/mathlive) input in obsidian editor mode.
+Edit equations visually in Obsidian with [MathLive](https://github.com/arnog/mathlive).
+Your equations stay in the Markdown file as LaTeX, so you can still read and
+edit them with the plugin turned off.
 
-## Features
-- [x] Basic input function
-- [x] Toggle mathlive display (global, block or inline)
-- [x] Macro (sort of), shortcuts and keybindings support
-- [x] Switch between mathlive and builtin mathjax
-- [x] Place inline MathLive before or after the source equation
-- [ ] Different display modes
+![Editing a block equation in a MathLive field below the equation in Obsidian](./assets/example.gif)
 
-## Usage
-![example.gif](./assets/example.gif)
+## Edit your first equation
 
-Edit the equation in mathlive block below the latex display block.
+1. Open a note in editing mode and type `$$x^2 + y^2 = z^2$$` on its own line.
+2. Click the MathLive field below the equation and edit the expression.
+3. Click outside the field to finish. To cancel your changes, press **Escape**
+   while the field still has focus.
 
-It is also possible to assign a hotkey to toggle the display of mathlive block.
+By default, the plugin updates the LaTeX in your note as you type. Turn off
+**Update LaTeX as you type** to write changes only when you leave the field.
 
-## Macro settings
-When the `MathLive macros` setting is set, the new command is available in MathLive widgets but not in builtin mathjax block due to some designs of mathjax.
+## Choose what appears in the editor
 
-If you want the new command to also show up in builtin mathjax block, you can use the copy button in `MathLive macros` to copy latex `\newcommand` command, then paste it in mathjax block in every page or use a plugin to preload those new commands.
+Open **Settings → MathLive in Editor Mode**. Block equations use double dollar
+signs (`$$…$$`). Inline equations use single dollar signs (`$…$`).
 
+| What you want to see | What to change |
+| --- | --- |
+| A MathLive field below each block equation | Leave **Show MathLive for block equations** on (the default). |
+| A MathLive field next to an inline equation | Turn on **Show MathLive for inline equations**. Choose **Left** or **Right** under **Inline field position**. |
+| Both the editable field and Obsidian’s preview | Enable MathLive for that equation type and leave its **Hide the MathJax preview** option off. |
+| Only the editable field in Live Preview | Enable MathLive for that equation type and turn on its **Hide the MathJax preview** option. |
+| Obsidian’s usual equation display | Turn off **Show MathLive fields**. |
 
-## Bugfix TODO
-- [ ] Input issue in tablet/phone
-- [ ] Keep focus and immediate MathJax refresh with the inline MathLive field on the right. The current implementation is experimental and depends on internal editor behavior described below.
+These settings stay in effect as you move between equations. Rendered callouts
+keep their own previews. Hiding a preview leaves the LaTeX in your note intact.
 
-The `Inline MathLive position` setting selects `Left` or `Right`. `Left` is the default for compatibility and uses the normal CodeMirror update path. `Right` enables the experimental focus-preservation path.
+To switch all MathLive fields on or off without opening settings, run
+**Toggle MathLive fields** from the command palette. Use **Set hotkey** to
+assign a keyboard shortcut.
 
-## Non-public APIs
+## Navigation and touch input
 
-The plugin currently uses two groups of members that are absent from their public API declarations:
+- **Navigate with arrow keys** lets you move between the note and a MathLive
+  field. At the start or end of an equation, press the left or right arrow
+  to return to the note.
+- **Keyboard for touch input** controls what opens when you tap a field.
+  Choose the MathLive keyboard, the system keyboard (experimental), or
+  **Do not open automatically**. Clicking a field with a mouse or entering
+  it with the keyboard does not open a virtual keyboard.
+- You can show the menu and keyboard buttons independently for block and
+  inline equations. The keyboard button opens the MathLive keyboard even
+  when automatic opening is off.
 
-- For right-side inline widgets and block widgets in quoted lines (including callouts), `src/mathlive-input-sync.ts` writes CodeMirror's private `EditorView.inputState.composing` property while MathLive is focused and around its transactions. Block coverage prevents an enclosing rendered replacement, including a callout, from disconnecting the focused field. Public CodeMirror exposes the read-only `EditorView.composing` getter, but does not expose `inputState` or a setter. Access is feature-detected; blur restores the focus-lifetime value, and each transaction also restores its previous value in `finally`.
-- `src/setting.ts` uses Obsidian settings internals to open and filter the Hotkeys tab: `app.setting`, `openTabById()`, `activeTab`, `activeTab.headerComponent.components`, and `activeTab.updateHotkeyVisibility()`. These members are absent from the official Obsidian API. The positional component lookup is especially fragile.
+## Customize MathLive
 
-No non-public MathLive method is currently called. `window.mathVirtualKeyboard`, Mathfield methods/events, Obsidian `renderMath()`/`finishRenderMath()`, and Obsidian's typed global DOM/string helpers are public APIs. DOM queries, CSS selectors, shadow-DOM access, and DOM mutation are implementation techniques rather than non-public method calls, so they are not classified as non-public APIs here.
+The three settings below accept JSON5, which allows single quotes and trailing
+commas. In a quoted string, type two backslashes for each LaTeX backslash.
+Paste each example into its own setting.
 
-After updating Obsidian or CodeMirror, manually verify continuous inline input, block input inside callouts, same-line block trailing-text navigation, focus retention, MathLive menu selection/dismissal, immediate source/MathJax updates, and the Set hotkey button. `pnpm build` cannot detect private-member changes.
+### MathLive macros
+
+Define a command by giving its name without the leading backslash. This example
+lets you type `\RR` in a MathLive field to insert the symbol for the real numbers.
+
+```json5
+{ RR: '\\mathbb{R}' }
+```
+
+Obsidian’s built-in MathJax preview uses a separate set of macros. To use the
+same command there, click the copy button next to **MathLive macros**. Paste
+the generated `\newcommand` definitions into a math block before their first
+use in each note, or use a plugin that preloads MathJax definitions.
+
+### MathLive inline shortcuts
+
+Type `ifty` to insert the infinity symbol. Shortcuts work in both inline and
+block fields.
+
+```json5
+{ ifty: '\\infty' }
+```
+
+### MathLive keybindings
+
+Bind a key combination to a MathLive command. This example selects the entire
+expression when you press **Ctrl+Alt+A** inside a field.
+
+```json5
+[{ key: 'ctrl+alt+a', command: 'selectAll' }]
+```
+
+## Known limitations
+
+- Inline fields appear on the left by default. Right-side placement is
+  experimental and can affect focus and preview updates.
+- In a callout, clearing an entire equation with Backspace before typing a
+  replacement can cause the field to lose focus and discard the new input.
+  Select the expression and type over it directly, or edit the LaTeX in
+  Markdown. See the [reproduction steps](tests/issue-9.md).
+- Touch input can be unreliable on some phones and tablets.
+
+## Development and testing
+
+Run `pnpm test` for CodeMirror state tests. See the [test guide](tests/README.md)
+for the isolated Obsidian replay, large-note benchmark and recorded results.
+
+### Non-public APIs
+
+The plugin relies on two implementation details that may change when Obsidian
+or CodeMirror updates.
+
+- In `src/mathlive-input-sync.ts`, the plugin temporarily sets CodeMirror’s
+  private `EditorView.inputState.composing` property for right-side inline
+  fields and block fields on quoted lines, including callouts. This helps
+  keep the focused field attached during editor updates. The public
+  `EditorView.composing` getter is read-only. The plugin checks for the
+  private state before using it, restores the previous value after each
+  transaction, and restores the original value when the field loses focus.
+- In `src/setting.ts`, **Set hotkey** opens and filters Obsidian’s Hotkeys
+  tab using `app.setting`, `openTabById()`, `activeTab`,
+  `activeTab.headerComponent.components` and `activeTab.updateHotkeyVisibility()`.
+  The search field lookup depends on the order of the header components.
+  If the button stops working, open **Settings → Hotkeys** and search for
+  **Toggle MathLive fields**.
+
+The plugin uses public MathLive methods and events. It also relies on DOM
+structure and CSS selectors that can change between releases.
+
+After an upgrade, check continuous input, focus retention, callout editing,
+navigation to text after a block equation on the same line, menu selection
+and dismissal, preview updates, and **Set hotkey** in Obsidian. A successful
+build alone cannot verify these interactions.

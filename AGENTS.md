@@ -14,7 +14,7 @@ This repository contains **MathLive in Editor Mode**, an Obsidian plugin that ad
 - Supports touch-specific MathLive, system, and no-auto-open keyboard behavior, independent manual keyboard icons, and a keyboard-toolbar collapse action.
 - Supports arrow-key navigation between CodeMirror and MathLive fields, including wrapped and folded block-math lines.
 - Allows `Escape` to discard the current field edit and restore its initial value.
-- Provides an Obsidian command, `Toggle MathLive block`, which can be assigned a hotkey.
+- Provides an Obsidian command, `Toggle MathLive fields`, which can be assigned a hotkey.
 - Runs on desktop and mobile according to the manifest, although the README records unresolved tablet/phone input issues.
 
 ## Architecture

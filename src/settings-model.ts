@@ -87,14 +87,14 @@ export function parseMathLiveSettings(
 	try {
 		result.macros = json5parse(settings.macros.trim() || "{}") as MacroDictionary;
 	} catch {
-		result.errors.macros = "Invalid JSON5 macros.";
+		result.errors.macros = "Enter a valid JSON5 object that maps macro names to definitions.";
 	}
 	try {
 		result.inlineShortcuts = json5parse(
 			settings.inlineShortcuts.trim() || "{}"
 		) as InlineShortcutDefinitions;
 	} catch {
-		result.errors.inlineShortcuts = "Invalid JSON5 inline shortcuts.";
+		result.errors.inlineShortcuts = "Enter a valid JSON5 object that maps shortcuts to LaTeX.";
 	}
 	try {
 		const keybindings: unknown = json5parse(settings.keybindings.trim() || "[]");
@@ -103,7 +103,7 @@ export function parseMathLiveSettings(
 		}
 		result.keybindings = keybindings;
 	} catch {
-		result.errors.keybindings = "Keybindings must be a JSON5 array with valid key and command fields.";
+		result.errors.keybindings = "Enter a JSON5 array. Each keybinding needs a key and a command.";
 	}
 
 	return result;

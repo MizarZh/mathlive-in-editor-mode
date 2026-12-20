@@ -531,14 +531,30 @@ def verify_settings_preview(cdp):
                 const root = app.setting.activeTab.containerEl;
                 const field = root.querySelector(".mathlive-preview math-field");
                 const source = root.querySelector(".mathlive-preview-source input");
-                const [macros, shortcuts, keys] = root.querySelectorAll(".mathlive-customization textarea");
+                const macros = root.querySelector(".mathlive-customization textarea");
                 const set = (element, value) => {
                     element.value = value;
                     const win = element.ownerDocument.defaultView;
                     element.dispatchEvent(new win.Event("input", {bubbles: true}));
                 };
                 const rendered = () => field.shadowRoot.querySelector(".ML__latex").textContent;
-                set(macros, "{ demo: '\\\\alpha' }");
+                const [macroPanel, shortcutPanel, keyPanel] = root.querySelectorAll(".mathlive-rules");
+                const addRow = panel => panel.querySelector(".mathlive-rules-footer button").click();
+                const switchMode = panel => panel.querySelector(".mathlive-rules-header button").click();
+                addRow(macroPanel);
+                const [name, expansion] = macroPanel.querySelectorAll("input");
+                set(name, "demo");
+                set(expansion, "\\alpha");
+                const saved = plugin.settings.macros;
+                addRow(macroPanel);
+                const inputs = macroPanel.querySelectorAll("input");
+                set(inputs[2], "demo");
+                set(inputs[3], "\\gamma");
+                if (!macroPanel.classList.contains("is-invalid") || saved !== plugin.settings.macros)
+                    throw new Error("Duplicate rule replaced a valid macro");
+                macroPanel.querySelectorAll(".mathlive-rule button")[1].click();
+                switchMode(macroPanel);
+                if (macros.hidden) throw new Error("Could not switch to JSON5");
                 set(source, "\\demo");
                 await settle();
                 const first = rendered();
@@ -547,8 +563,47 @@ def verify_settings_preview(cdp):
                 const invalid = root.querySelectorAll(".is-invalid").length;
                 const previous = rendered();
                 set(macros, "{ demo: '\\\\beta' }");
-                set(shortcuts, "{ ifty: '\\\\infty' }");
-                set(keys, "[{ key: 'ctrl+alt+a', command: 'selectAll' }]");
+                switchMode(macroPanel);
+                if (!macros.hidden || macroPanel.querySelectorAll("input")[1].value !== "\\beta")
+                    throw new Error("Updated JSON5 did not return to rows");
+                addRow(shortcutPanel);
+                const [trigger, latex] = shortcutPanel.querySelectorAll("input");
+                set(trigger, "ifty");
+                set(latex, "\\infty");
+                const addShortcut = (key, value) => {
+                    addRow(shortcutPanel);
+                    const row = shortcutPanel.querySelector(".mathlive-rule:last-child");
+                    const [trigger, input] = row.querySelectorAll("input");
+                    set(trigger, key);
+                    set(input, value);
+                    return {row, trigger, input};
+                };
+                addShortcut("bra", "\\langle #?\\rvert");
+                const snippet = addShortcut("braket", "\\langle x\\mid #?\\rangle");
+                const warning = shortcutPanel.querySelector(".mathlive-prefix-warning");
+                if (warning.hidden || !warning.textContent.includes("braket") ||
+                    !plugin.settings.inlineShortcuts.includes("braket"))
+                    throw new Error("Missing prefix warning or blocked save");
+                const {row, input} = snippet;
+                const index = input.value.indexOf("x");
+                input.focus();
+                input.setSelectionRange(index, index + 1);
+                row.querySelector(".mathlive-shortcut-editor button").click();
+                await settle();
+                const template = "\\langle #?\\mid #?\\rangle";
+                const boxes = row.querySelector(".mathlive-rule-result").textContent.match(/[□◻]/g);
+                if (input.value !== template || input.selectionStart !== index + 2 ||
+                    boxes?.length !== 2 || field.inlineShortcuts.braket !== template)
+                    throw new Error("Placeholder insertion, preview or raw shortcut mismatch");
+                switchMode(shortcutPanel);
+                if (warning.hidden) throw new Error("Lost prefix warning in JSON5");
+                switchMode(shortcutPanel);
+                const last = shortcutPanel.querySelector(".mathlive-rule:last-child");
+                set(last.querySelector("input"), "qbt");
+                if (!warning.hidden) throw new Error("Stale shortcut prefix warning");
+                addRow(keyPanel);
+                keyPanel.querySelector("input").dispatchEvent(new root.ownerDocument.defaultView.KeyboardEvent(
+                    "keydown", {key: "a", code: "KeyA", ctrlKey: true, altKey: true, bubbles: true}));
                 await settle();
                 const corrected = rendered();
                 root.querySelector(".mathlive-preview button").click();

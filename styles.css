@@ -1,11 +1,88 @@
-/* .obsidian-mathlive-codemirror-math-field {
-	width: 100%;
-} */
+.mathlive-customization {
+	margin-block: var(--size-4-4);
+}
+
+.mathlive-customization .obsidian-mathlive-codemirror-setting {
+	flex-direction: column;
+	align-items: stretch;
+	gap: var(--size-4-2);
+}
+
+.mathlive-customization .setting-item-control {
+	align-items: flex-start;
+	flex-wrap: nowrap;
+}
+
+.mathlive-preview {
+	position: sticky;
+	top: min(0px, var(--size-4-2) - var(--mathlive-pane-padding, 0px));
+	z-index: 2;
+	margin-bottom: var(--size-4-3);
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--size-4-2);
+	padding: var(--size-4-3);
+	background: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+}
+
+.mathlive-preview-header,
+.mathlive-preview-source {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--size-4-2);
+}
+
+.mathlive-preview-source {
+	font-size: var(--font-ui-small);
+	color: var(--text-muted);
+}
+
+.mathlive-preview-status {
+	font-size: var(--font-ui-small);
+	color: var(--text-error);
+}
+
+.mathlive-preview-source input {
+	flex: 1;
+	min-width: 0;
+	font-family: var(--font-monospace);
+}
+
+.mathlive-preview math-field {
+	display: block;
+	min-height: 44px;
+	max-height: 18vh;
+	overflow: auto;
+	background: var(--background-secondary);
+	color: var(--text-normal);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+}
+
+.mathlive-preview math-field:focus-within {
+	border-color: var(--interactive-accent);
+}
+
+.mathlive-preview math-field::part(menu-toggle),
+.mathlive-preview math-field::part(virtual-keyboard-toggle) {
+	display: none;
+}
+
+@media (max-height: 540px) {
+	.mathlive-preview {
+		position: static;
+	}
+}
 
 .obsidian-mathlive-codemirror-setting textarea,
 .obsidian-mathlive-codemirror-setting input {
-	min-width: 400px;
-	min-height: 200px;
+	width: 100%;
+	min-width: 0;
+	min-height: 8em;
+	scroll-margin-top: 14rem;
 	font-family: monospace;
 	resize: vertical;
 }

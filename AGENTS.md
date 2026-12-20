@@ -53,6 +53,7 @@ Markdown note ──► CodeMirror document ──► Obsidian Live Preview (Mat
 ### Settings, assets, and build
 
 - `src/settings-model.ts`: settings schema, defaults, JSON5 parsing, validation, and parsed runtime cache types.
+- `src/settings-preview.ts`: disposable math field and linked LaTeX input in the settings window. Reuse the editor configuration without connecting the preview to a note.
 - `src/setting.ts`: Obsidian settings UI, field-level validation display, and debounced save triggers.
 - `src/utils.ts`: JSON5 macro conversion to LaTeX `\newcommand` declarations.
 - `styles.css`: plugin UI rules, MathJax visibility rules, scoped MathLive part visibility, and bundled KaTeX font data for offline loading.

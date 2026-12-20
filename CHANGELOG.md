@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Try macros, inline shortcuts and keybindings in the settings tab with a live MathLive field and editable LaTeX source.
+
 ### Fixed
 
 - Fixed lost input after cancelling an edit with Escape and replacing the equation using Select All or Ctrl+A. Open menus, LaTeX commands and active input methods now handle Escape first.

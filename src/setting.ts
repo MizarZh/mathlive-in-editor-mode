@@ -1,5 +1,6 @@
 import { App, PluginSettingTab, Setting, Notice } from "obsidian";
 import type MathLiveInEditorMode from "./main";
+import { createSettingsPreview } from "./settings-preview";
 import { macros2newcommands } from "./utils";
 import type { TouchKeyboardProvider } from "./settings-model";
 
@@ -168,15 +169,13 @@ export class MathLiveEditorModeSettingsTab extends PluginSettingTab {
 					});
 				});
 
+			const customization = this.containerEl.createDiv({ cls: "mathlive-customization" });
+			const refreshPreview = createSettingsPreview(customization, this.plugin);
 
-			new Setting(this.containerEl).setName("Macros").setHeading();
-
-			const macrosSetting = new Setting(this.containerEl)
+			const macrosSetting = new Setting(customization)
 				.setClass("obsidian-mathlive-codemirror-setting")
 				.setName("MathLive macros")
-				.setDesc(
-					macrosHelp
-				)
+				.setDesc(macrosHelp)
 				.addButton((cb) => {
 					cb.setIcon("copy");
 					cb.setTooltip("Copy as LaTeX \\newcommand definitions");
@@ -204,6 +203,7 @@ export class MathLiveEditorModeSettingsTab extends PluginSettingTab {
 					cb.onChange((ev) => {
 						this.plugin.settings.macros = ev;
 						this.plugin.scheduleSettingsSave();
+						refreshPreview();
 						setValidationState(
 							macrosSetting,
 							this.plugin.global.parsedSettings.errors.macros,
@@ -217,9 +217,7 @@ export class MathLiveEditorModeSettingsTab extends PluginSettingTab {
 				macrosHelp
 			);
 
-			new Setting(this.containerEl).setName("Inline shortcuts").setHeading();
-
-			const shortcutsSetting = new Setting(this.containerEl)
+			const shortcutsSetting = new Setting(customization)
 				.setClass("obsidian-mathlive-codemirror-setting")
 				.setName("MathLive inline shortcuts")
 				.setDesc(shortcutsHelp)
@@ -231,6 +229,7 @@ export class MathLiveEditorModeSettingsTab extends PluginSettingTab {
 					cb.onChange((ev) => {
 						this.plugin.settings.inlineShortcuts = ev;
 						this.plugin.scheduleSettingsSave();
+						refreshPreview();
 						setValidationState(
 							shortcutsSetting,
 							this.plugin.global.parsedSettings.errors.inlineShortcuts,
@@ -244,9 +243,7 @@ export class MathLiveEditorModeSettingsTab extends PluginSettingTab {
 				shortcutsHelp
 			);
 
-			new Setting(this.containerEl).setName("Keybindings").setHeading();
-
-			const keybindingsSetting = new Setting(this.containerEl)
+			const keybindingsSetting = new Setting(customization)
 				.setClass("obsidian-mathlive-codemirror-setting")
 				.setName("MathLive keybindings")
 				.setDesc(keybindingsHelp)
@@ -258,6 +255,7 @@ export class MathLiveEditorModeSettingsTab extends PluginSettingTab {
 					cb.onChange((ev) => {
 						this.plugin.settings.keybindings = ev;
 						this.plugin.scheduleSettingsSave();
+						refreshPreview();
 						setValidationState(
 							keybindingsSetting,
 							this.plugin.global.parsedSettings.errors.keybindings,
@@ -270,7 +268,6 @@ export class MathLiveEditorModeSettingsTab extends PluginSettingTab {
 				this.plugin.global.parsedSettings.errors.keybindings,
 				keybindingsHelp
 			);
-
 
 			new Setting(this.containerEl).setName("Keyboard and navigation").setHeading();
 

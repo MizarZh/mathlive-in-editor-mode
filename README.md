@@ -58,6 +58,13 @@ assign a keyboard shortcut.
 
 ## Customize MathLive
 
+Use **Try your settings** above the macro settings to test changes without
+editing a note. Type in the math field to try a shortcut or keybinding, or
+enter LaTeX without dollar signs in the **LaTeX** box. The two fields stay
+in sync. For example, enter `\RR` and change the definition of `RR` below
+to see the result. **Clear** resets the test equation only. Your configuration
+is saved as usual, but the test equation is discarded when you leave the tab.
+
 The three settings below accept JSON5, which allows single quotes and trailing
 commas. In a quoted string, type two backslashes for each LaTeX backslash.
 Paste each example into its own setting.

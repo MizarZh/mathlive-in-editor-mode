@@ -107,3 +107,11 @@ wrapped source, text after the closing delimiter and both horizontal exits.
 For manual testing, try a long wrapped paragraph below a block and verify
 that Up walks the paragraph before entering the field. With deferred updates,
 type in a block and press Down to check that the cursor follows the new range.
+
+## Settings preview
+
+The CDP replay opens the real plugin settings, redefines a macro, tests
+invalid JSON5 and recovery, checks shortcut and keybinding registration,
+and verifies that clearing and editing the preview leave the note unchanged.
+To check physical input, use the README examples, type `ifty` in the math
+field and press Ctrl+Alt+A. The infinity symbol should be selected.

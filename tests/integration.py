@@ -502,6 +502,61 @@ def verify_vertical_navigation(cdp):
     print("PASS: Vertical navigation, fractions, matrices, wrapping and horizontal entry.")
 
 
+def verify_settings_preview(cdp):
+    """Check the actual settings tab, including Obsidian's separate window."""
+    result = cdp.js(r"""
+        (async () => {
+            const plugin = app.plugins.plugins["mathlive-in-editor-mode"];
+            const editor = app.workspace.getLeavesOfType("markdown")[0].view.editor;
+            const note = editor.getValue();
+            const original = {...plugin.settings};
+            await app.setting.open();
+            await app.setting.openTabById(plugin.manifest.id);
+            const settle = () => new Promise(resolve => setTimeout(resolve, 200));
+            try {
+                await settle();
+                const root = app.setting.activeTab.containerEl;
+                const field = root.querySelector(".mathlive-preview math-field");
+                const source = root.querySelector(".mathlive-preview-source input");
+                const [macros, shortcuts, keys] = root.querySelectorAll(".mathlive-customization textarea");
+                const set = (element, value) => {
+                    element.value = value;
+                    const win = element.ownerDocument.defaultView;
+                    element.dispatchEvent(new win.Event("input", {bubbles: true}));
+                };
+                const rendered = () => field.shadowRoot.querySelector(".ML__latex").textContent;
+                set(macros, "{ demo: '\\\\alpha' }");
+                set(source, "\\demo");
+                await settle();
+                const first = rendered();
+                set(macros, "{");
+                await settle();
+                const invalid = root.querySelectorAll(".is-invalid").length;
+                const previous = rendered();
+                set(macros, "{ demo: '\\\\beta' }");
+                set(shortcuts, "{ ifty: '\\\\infty' }");
+                set(keys, "[{ key: 'ctrl+alt+a', command: 'selectAll' }]");
+                await settle();
+                const corrected = rendered();
+                root.querySelector(".mathlive-preview button").click();
+                const cleared = [field.value, source.value];
+                field.executeCommand(["insert", "x"]);
+                await settle();
+                return [first, invalid, previous, corrected, root.querySelectorAll(".is-invalid").length,
+                    field.inlineShortcuts.ifty, field.keybindings.at(-1).key, cleared,
+                    source.value, note === editor.getValue()];
+            } finally {
+                Object.assign(plugin.settings, original);
+                await plugin.saveSettings();
+                app.setting.close();
+            }
+        })()
+    """)
+    check_equal("Settings preview", result,
+                ["α", 1, "α", "β", 0, r"\infty", "ctrl+alt+a", ["", ""], "x", True])
+    print("PASS: Settings preview, invalid JSON5 recovery and note isolation.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--obsidian", type=Path, required=True, help="Linux Obsidian AppImage path")
@@ -523,6 +578,7 @@ def main():
                 print("PASS: Both panes and the Markdown file match before and after reload.", flush=True)
                 verify_escape(cdp)
                 verify_vertical_navigation(cdp)
+                verify_settings_preview(cdp)
 
 
 if __name__ == "__main__":

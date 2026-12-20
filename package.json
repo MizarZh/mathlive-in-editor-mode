@@ -36,7 +36,7 @@
 	},
 	"dependencies": {
 		"json5": "^2.2.3",
-		"mathlive": "0.110.0"
+		"mathlive": "0.111.4"
 	},
 	"packageManager": "pnpm@10.33.0"
 }

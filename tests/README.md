@@ -56,3 +56,30 @@ Raw samples, p95 and bundle hashes are in [before (cd77089)](results/2026-12-21-
 [prefix reuse](results/2026-12-21-prefix.jsonl) and [after](results/2026-12-21-after.jsonl).
 Prefix reuse alone raised the 2,000-formula start median to 7.70 ms. The final
 build also skips reapplying unchanged settings to reused DOM fields.
+
+## MathLive 0.111.4 compatibility check (2026-12-21)
+
+Compared 0.110.0 and 0.111.4 in separate Linux Xvfb Obsidian 1.15.1
+profiles with the integration fixture. The initial plugin bundle was
+`43bf323da1048f07affadbe3b0b2f3c9e93205d6d643175b2026f5f5db9c36b3`.
+The upgraded bundle was
+`c1ed34657c192f1370b3b08d5e9ac073f0a155b823ab94fcf2acd07ab4cf6678`.
+The issue 9 replay passed on the upgrade, including settings and reload.
+
+Additional CDP checks used a single pane with four lines, `Start`, `$a+b$`,
+`$$xyz$$`, and `End`. Both versions behaved alike for outside-click menu
+dismissal, opening and collapsing the virtual keyboard, leaving the block
+with Right and returning with Left, typing and cancelling with Escape,
+inline editing on both sides, and deferred writeback on blur.
+
+Two failures reproduced on both builds:
+
+- After the navigation and Escape sequence, click inside the block, open
+  its menu, choose Select All and type s. The selection covered xyz but
+  the source became `$$$$`. The field remained empty even after two seconds.
+- In a note callout with a quoted line below the equation, select all in
+  the field, press Backspace, wait 800 ms and type sss. The field detached
+  and Obsidian logged an error reading nodeType. See [issue 9 tests](issue-9.md).
+
+These extra checks used a desktop keyboard and mouse. They do not cover
+physical Android devices, mobile IMEs or separate pop-out windows.

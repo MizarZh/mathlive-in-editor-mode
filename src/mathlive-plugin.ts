@@ -20,9 +20,14 @@ export const mathliveListFieldWrapper = (
 			return buildMathLiveDecorations(state, settings, global);
 		},
 		update(oldState: DecorationSet, transaction: Transaction): DecorationSet {
+			let firstChange = transaction.startState.doc.length + 1;
+			transaction.changes.iterChangedRanges((from) => {
+				firstChange = Math.min(firstChange, from);
+			});
 			if (transaction.annotation(mathLiveInputTransaction)) {
 				const mappedWidgets = new Set<MathLiveWidget>();
-				oldState.between(0, transaction.startState.doc.length, (_from, _to, decoration) => {
+				// Left inline fields are anchored one character before their source.
+				oldState.between(Math.max(0, firstChange - 1), transaction.startState.doc.length, (_from, _to, decoration) => {
 					const widget = decoration.spec.widget;
 					if (!(widget instanceof MathLiveWidget) || mappedWidgets.has(widget)) return;
 					mappedWidgets.add(widget);
@@ -38,7 +43,8 @@ export const mathliveListFieldWrapper = (
 			if (!transaction.docChanged && !settingsChanged && !syntaxTreeChanged) {
 				return oldState;
 			}
-			return buildMathLiveDecorations(transaction.state, settings, global);
+			return buildMathLiveDecorations(transaction.state, settings, global,
+				settingsChanged ? undefined : oldState, firstChange);
 		},
 		provide(field): Extension {
 			return [

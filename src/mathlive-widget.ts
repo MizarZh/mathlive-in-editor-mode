@@ -46,6 +46,9 @@ function placeSelectionAfterBlockWidget(view: EditorView, widgetDom: HTMLElement
 // CodeMirror can keep the field and its listeners while replacing the widget.
 const fieldOwners = new WeakMap<MathfieldElement, MathLiveWidget>();
 
+// saveSettings replaces parsedSettings even for display-only changes.
+const appliedSettings = new WeakMap<MathfieldElement, Global["parsedSettings"]>();
+
 export class MathLiveWidget extends WidgetType {
 	equation: string;
 	config: WidgetConfig;
@@ -94,6 +97,7 @@ export class MathLiveWidget extends WidgetType {
 
 			applyMathLiveSettings(mfe, this.settings, this.global);
 			configureTouchKeyboard(mfe, this.settings, this.isInline);
+			appliedSettings.set(mfe, this.global.parsedSettings);
 
 			// Add the collapse action to the MathLive keyboard toolbar.
 			setupKeyboardCollapseButton(mfe);
@@ -201,10 +205,12 @@ export class MathLiveWidget extends WidgetType {
 		if (!mfe?.isConnected || fieldOwners.get(mfe)?.isInline !== this.isInline) return false;
 		this.mathfield = mfe;
 		fieldOwners.set(mfe, this);
-		applyMathLiveSettings(mfe, this.settings, this.global);
-		configureTouchKeyboard(mfe, this.settings, this.isInline);
-
-		this.style(mfe, dom as HTMLDivElement);
+		if (appliedSettings.get(mfe) !== this.global.parsedSettings) {
+			applyMathLiveSettings(mfe, this.settings, this.global);
+			configureTouchKeyboard(mfe, this.settings, this.isInline);
+			this.style(mfe, dom as HTMLDivElement);
+			appliedSettings.set(mfe, this.global.parsedSettings);
+		}
 
 		mfe.dataset.from = `${this.config.from}`;
 		mfe.dataset.to = `${this.config.to}`;
@@ -230,6 +236,7 @@ export class MathLiveWidget extends WidgetType {
 		)[0] as MathfieldElement;
 
 		fieldOwners.delete(mfe);
+		appliedSettings.delete(mfe);
 		dismissOpenMathLiveMenu(mfe);
 		disposeMathLiveMenuDismissal(mfe);
 		disposeMathLiveInputSync(mfe);

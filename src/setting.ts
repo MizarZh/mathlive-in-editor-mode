@@ -2,14 +2,10 @@ import { App, PluginSettingTab, Setting, Notice } from "obsidian";
 import { getDisplayMode, setDisplayMode, type DisplayMode, type EquationKind } from "./display-mode";
 import type MathLiveInEditorMode from "./main";
 import { createSettingsPreview } from "./settings-preview";
-import { macros2newcommands } from "./utils";
+import { createRuleEditor } from "./rule-editor";
 import type { TouchKeyboardProvider } from "./settings-model";
 
 export const TOGGLE_FIELDS_NAME = "Toggle MathLive fields";
-
-const macrosHelp = "Define LaTeX commands for MathLive in JSON5. Use the copy button to export them for MathJax.";
-const shortcutsHelp = "Map typed text to LaTeX in JSON5. These shortcuts work in both inline and block fields.";
-const keybindingsHelp = "Enter a JSON5 array of key combinations and the MathLive commands they run.";
 
 export class MathLiveEditorModeSettingsTab extends PluginSettingTab {
 	plugin: MathLiveInEditorMode;
@@ -108,102 +104,9 @@ export class MathLiveEditorModeSettingsTab extends PluginSettingTab {
 			const customization = this.containerEl.createDiv({ cls: "mathlive-customization" });
 			const refreshPreview = createSettingsPreview(customization, this.plugin);
 
-			const macrosSetting = new Setting(customization)
-				.setClass("obsidian-mathlive-codemirror-setting")
-				.setName("MathLive macros")
-				.setDesc(macrosHelp)
-				.addButton((cb) => {
-					cb.setIcon("copy");
-					cb.setTooltip("Copy as LaTeX \\newcommand definitions");
-					cb.onClick(async (ev) => {
-						const newcommand = macros2newcommands(
-							this.plugin.settings.macros
-						);
-						if (!newcommand) {
-							new Notice("No macros to copy. Check your MathLive macro definitions.");
-							return;
-						}
-						try {
-							await navigator.clipboard.writeText(newcommand);
-							new Notice("LaTeX definitions copied to the clipboard.");
-						} catch {
-							new Notice("Could not copy the definitions. Check clipboard access.");
-						}
-					});
-				})
-				.addTextArea((cb) => {
-					cb.setPlaceholder(
-						"{ RR: '\\\\mathbb{R}' }"
-					);
-					cb.setValue(this.plugin.settings.macros);
-					cb.onChange((ev) => {
-						this.plugin.settings.macros = ev;
-						this.plugin.scheduleSettingsSave();
-						refreshPreview();
-						setValidationState(
-							macrosSetting,
-							this.plugin.global.parsedSettings.errors.macros,
-							macrosHelp
-						);
-					});
-				});
-			setValidationState(
-				macrosSetting,
-				this.plugin.global.parsedSettings.errors.macros,
-				macrosHelp
-			);
-
-			const shortcutsSetting = new Setting(customization)
-				.setClass("obsidian-mathlive-codemirror-setting")
-				.setName("MathLive inline shortcuts")
-				.setDesc(shortcutsHelp)
-				.addTextArea((cb) => {
-					cb.setPlaceholder(
-						"{ ifty: '\\\\infty' }"
-					);
-					cb.setValue(this.plugin.settings.inlineShortcuts);
-					cb.onChange((ev) => {
-						this.plugin.settings.inlineShortcuts = ev;
-						this.plugin.scheduleSettingsSave();
-						refreshPreview();
-						setValidationState(
-							shortcutsSetting,
-							this.plugin.global.parsedSettings.errors.inlineShortcuts,
-							shortcutsHelp
-						);
-					});
-				});
-			setValidationState(
-				shortcutsSetting,
-				this.plugin.global.parsedSettings.errors.inlineShortcuts,
-				shortcutsHelp
-			);
-
-			const keybindingsSetting = new Setting(customization)
-				.setClass("obsidian-mathlive-codemirror-setting")
-				.setName("MathLive keybindings")
-				.setDesc(keybindingsHelp)
-				.addTextArea((cb) => {
-					cb.setPlaceholder(
-						"[{ key: 'ctrl+alt+a', command: 'selectAll' }]"
-					);
-					cb.setValue(this.plugin.settings.keybindings);
-					cb.onChange((ev) => {
-						this.plugin.settings.keybindings = ev;
-						this.plugin.scheduleSettingsSave();
-						refreshPreview();
-						setValidationState(
-							keybindingsSetting,
-							this.plugin.global.parsedSettings.errors.keybindings,
-							keybindingsHelp
-						);
-					});
-				});
-			setValidationState(
-				keybindingsSetting,
-				this.plugin.global.parsedSettings.errors.keybindings,
-				keybindingsHelp
-			);
+			for (const kind of ["macros", "inlineShortcuts", "keybindings"] as const) {
+				createRuleEditor(customization, this.plugin, kind, refreshPreview);
+			}
 
 			new Setting(this.containerEl).setName("Keyboard and navigation").setHeading();
 
@@ -262,13 +165,4 @@ export class MathLiveEditorModeSettingsTab extends PluginSettingTab {
 				});
 		}
 	}
-}
-
-function setValidationState(
-	setting: Setting,
-	error: string | undefined,
-	defaultDescription: string
-): void {
-	setting.setDesc(error ?? defaultDescription);
-	setting.settingEl.classList.toggle("is-invalid", error !== undefined);
 }

@@ -78,6 +78,14 @@ function isKeybinding(value: unknown): value is Keybinding {
 		candidate.key.trim().length > 0 && validCommand;
 }
 
+function parseDictionary(raw: string) {
+	const value: unknown = json5parse(raw.trim() || "{}");
+	if (value === null || typeof value !== "object" || Array.isArray(value)) {
+		throw new Error("Expected a JSON5 object.");
+	}
+	return value;
+}
+
 export function parseMathLiveSettings(
 	settings: MathLiveEditorModePluginSettings
 ): ParsedMathLiveSettings {
@@ -89,14 +97,12 @@ export function parseMathLiveSettings(
 	};
 
 	try {
-		result.macros = json5parse(settings.macros.trim() || "{}") as MacroDictionary;
+		result.macros = parseDictionary(settings.macros) as MacroDictionary;
 	} catch {
 		result.errors.macros = "Enter a valid JSON5 object that maps macro names to definitions.";
 	}
 	try {
-		result.inlineShortcuts = json5parse(
-			settings.inlineShortcuts.trim() || "{}"
-		) as InlineShortcutDefinitions;
+		result.inlineShortcuts = parseDictionary(settings.inlineShortcuts) as InlineShortcutDefinitions;
 	} catch {
 		result.errors.inlineShortcuts = "Enter a valid JSON5 object that maps shortcuts to LaTeX.";
 	}

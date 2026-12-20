@@ -74,9 +74,23 @@ in sync. For example, enter `\RR` and change the definition of `RR` below
 to see the result. **Clear** resets the test equation only. Your configuration
 is saved as usual, but the test equation is discarded when you leave the tab.
 
-The three settings below accept JSON5, which allows single quotes and trailing
-commas. In a quoted string, type two backslashes for each LaTeX backslash.
-Paste each example into its own setting.
+Add a row to try a rule. Use a single backslash in the LaTeX column.
+
+| Group | First column | Second column | Result |
+| --- | --- | --- | --- |
+| Macros | Enter `RR` after the backslash | `\mathbb{R}` | Type `\RR` for ℝ |
+| Inline shortcuts | `ifty` | `\infty` | Type `ifty` for ∞ |
+| Keybindings | Press Ctrl+Alt+A | Choose **Select all** | Select the whole expression |
+
+The preview column substitutes letters for argument placeholders such as
+`#1` and `#2`. Use the test field for the actual MathLive behavior.
+Incomplete rows and duplicate names must be fixed before saving the group.
+
+Use **Raw** to edit advanced rules in JSON5. **Rows** switches back for simple rules.
+Definitions with comments, nested objects, or command arguments stay in
+JSON5 to avoid losing details. Opening a group leaves its original text
+intact. Editing rows writes formatted JSON. In JSON5 strings, use two
+backslashes for each LaTeX backslash, as in the examples below.
 
 ### MathLive macros
 
@@ -88,7 +102,7 @@ lets you type `\RR` in a MathLive field to insert the symbol for the real number
 ```
 
 Obsidian’s built-in MathJax preview uses a separate set of macros. To use the
-same command there, click the copy button next to **MathLive macros**. Paste
+same command there, click **Copy for MathJax** under **Macros**. Paste
 the generated `\newcommand` definitions into a math block before their first
 use in each note, or use a plugin that preloads MathJax definitions.
 

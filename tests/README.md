@@ -97,3 +97,13 @@ lets MathLive complete `\frac`, and preserves the field while an IME is active.
 The IME test uses CDP `Input.imeSetComposition`, verifies `isComposing` on the
 Escape event, then explicitly cancels the preedit. This does not test an OS
 candidate window or a mobile keyboard.
+
+## Arrow navigation
+
+The CDP replay sends real arrow keys through a fraction and a two-row matrix
+in both directions. It checks the row, the return column (within one character
+in the fixture), and the unchanged Markdown. It also covers folded equations,
+wrapped source, text after the closing delimiter and both horizontal exits.
+For manual testing, try a long wrapped paragraph below a block and verify
+that Up walks the paragraph before entering the field. With deferred updates,
+type in a block and press Down to check that the cursor follows the new range.

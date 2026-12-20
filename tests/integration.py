@@ -1,4 +1,4 @@
-"""Replay the issue #9 split-pane edit and undo in a disposable Obsidian vault."""
+"""Test split-pane editing, settings, Escape and arrow navigation in a disposable vault."""
 
 import argparse
 from contextlib import contextmanager
@@ -421,6 +421,87 @@ def verify_escape(cdp):
     print("PASS: Escape with menu, LaTeX completion, IME, menu Select All and Ctrl+A.")
 
 
+def verify_vertical_navigation(cdp):
+    """Navigate the single pane left by verify_escape using actual arrow events."""
+    def load(formula, line=1, column=3, suffix=""):
+        note = "abcdefghijklmnop\n$$" + formula + "$$" + suffix + "\nabcdefghijklmnop"
+        cdp.js(f"""
+            (() => {{
+                const e = app.workspace.getLeavesOfType("markdown")[0].view.editor;
+                window.navEditor = e;
+                e.focus();
+                e.setValue({json.dumps(note)});
+                e.setCursor({line}, {column});
+            }})()
+        """)
+        wait_until("visible math field", lambda: cdp.js("""
+            window.navField = navEditor.cm.contentDOM.querySelector("math-field");
+            !!navField?.getBoundingClientRect().height
+        """))
+        time.sleep(0.35)
+        return note
+
+    def arrow(direction):
+        key = "Arrow" + direction
+        cdp.key(key, key, {"Up": 38, "Down": 40, "Left": 37, "Right": 39}[direction])
+        time.sleep(0.25)
+        return cdp.js("""
+            (() => {
+                const e = navEditor, m = navField;
+                if (document.activeElement === m) {
+                    const atom = m.getElementInfo(m.position);
+                    return ["field", m.position, atom?.latex];
+                }
+                const {line, ch} = e.getCursor();
+                return [e.cm.hasFocus ? "editor" : "other", line, ch];
+            })()
+        """)
+
+    for formula in (r"\frac{abc}{def}", r"\begin{matrix}ab&cd\\ef&gh\end{matrix}"):
+        note = load(formula)
+        top = arrow("Down")
+        bottom = arrow("Down")
+        check_equal("top row", top[0], "field")
+        check_equal("bottom row", bottom[0], "field")
+        rows = ("abc", "def") if "frac" in formula else ("abcd", "efgh")
+        if top[2] not in set(rows[0]) or bottom[2] not in set(rows[1]):
+            raise AssertionError(f"Expected two distinct rows in {formula}: {top}, {bottom}")
+        below = arrow("Down")
+        check_equal("exit below", below[:2], ["editor", 2])
+        check_equal("enter from below", arrow("Up"), bottom)
+        check_equal("return to first row", arrow("Up"), top)
+        above = arrow("Up")
+        check_equal("exit above", above[:2], ["editor", 1])
+        if abs(above[2] - 3) > 1 or abs(below[2] - 3) > 1:
+            raise AssertionError(f"Column drift: {above}, {below}")
+        check_equal("navigation must preserve Markdown", cdp.js("navEditor.getValue()"), note)
+
+    load("abcdef", line=0, column=4)
+    check_equal("reveal folded source", arrow("Down")[:2], ["editor", 1])
+    middle = arrow("Down")
+    if middle[0] != "field" or not 0 < middle[1] < 6:
+        raise AssertionError(f"Lost target column after unfolding: {middle}")
+
+    load("abcdef", suffix=" trailing text")
+    check_equal("enter above trailing text", arrow("Down")[0], "field")
+    trailing = arrow("Down")
+    if trailing[:2] != ["editor", 1] or trailing[2] < len("$$abcdef$$"):
+        raise AssertionError(f"Expected text after block: {trailing}")
+    check_equal("return from trailing text", arrow("Up")[0], "field")
+
+    load("a" * 240, column=1)
+    wrapped = arrow("Down")
+    if wrapped[:2] != ["editor", 1] or wrapped[2] <= 1:
+        raise AssertionError(f"Skipped a wrapped source row: {wrapped}")
+    load("abcdef", column=8)
+    check_equal("enter from left", arrow("Right")[:2], ["field", 0])
+    check_equal("exit to left", arrow("Left"), ["editor", 1, 8])
+    load("abcdef", line=2, column=0)
+    check_equal("enter from right", arrow("Left")[:2], ["field", 6])
+    check_equal("exit to right", arrow("Right"), ["editor", 2, 0])
+    print("PASS: Vertical navigation, fractions, matrices, wrapping and horizontal entry.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--obsidian", type=Path, required=True, help="Linux Obsidian AppImage path")
@@ -441,6 +522,7 @@ def main():
                 verify_document(cdp, vault, "After display changes")
                 print("PASS: Both panes and the Markdown file match before and after reload.", flush=True)
                 verify_escape(cdp)
+                verify_vertical_navigation(cdp)
 
 
 if __name__ == "__main__":

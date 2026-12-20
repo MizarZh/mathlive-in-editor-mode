@@ -1,32 +1,31 @@
 import { parse as json5parse } from "json5";
-import { MacroDictionary } from "mathlive";
+import type { MacroDictionary } from "mathlive";
+
+export function macroDefinition(name: string, value: unknown) {
+	if (!/^[A-Za-z]+$/.test(name)) return null;
+	const macro = typeof value === "string" ? { def: value } : value as { def?: unknown; args?: unknown };
+	if (typeof macro?.def !== "string") return null;
+	let required = 0;
+	for (const match of macro.def.replace(/\\./g, "").matchAll(/#([1-9])/g)) {
+		required = Math.max(required, Number(match[1]));
+	}
+	const args = Number(macro.args ?? required);
+	if (!Number.isInteger(args) || args < required || args > 9) return null;
+	return { def: macro.def, args };
+}
 
 export function macros2newcommands(macros: string): string {
 	try {
-		const newcommandList: string[] = [];
-		const macrosJSON = json5parse(macros) as MacroDictionary;
-		for (const [macro, macroVal] of Object.entries(macrosJSON)) {
-			if (typeof macroVal === "string") {
-				newcommandList.push(`\\newcommand{\\${macro}}{${macroVal}}`);
-				continue;
-			}
-
-			// MathLive macros can also be objects like: { args: number, def: string }
-			if (typeof macroVal === "object" && macroVal !== null) {
-				const maybeArgs = (macroVal as { args?: unknown }).args;
-				const maybeDef = (macroVal as { def?: unknown }).def;
-				if (
-					(typeof maybeArgs === "number" || typeof maybeArgs === "string") &&
-					typeof maybeDef === "string"
-				) {
-					newcommandList.push(`\\newcommand{\\${macro}}[${maybeArgs}]{${maybeDef}}`);
-				}
-			}
+		const result: string[] = [];
+		for (const [name, value] of Object.entries(json5parse(macros) as MacroDictionary)) {
+			const macro = macroDefinition(name, value);
+			if (!macro) continue;
+			const args = macro.args ? "[" + macro.args + "]" : "";
+			result.push("\\newcommand{\\" + name + "}" + args + "{" + macro.def + "}");
 		}
-		return newcommandList.join("\n");
+		return result.join("\n");
 	} catch (e) {
 		console.error(e);
 		return "";
 	}
 }
-

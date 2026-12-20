@@ -1,5 +1,6 @@
 import { Notice, Plugin } from "obsidian";
 import { getDisplayMode, loadDisplaySettings } from "./display-mode";
+import { MathJaxSync } from "./mathjax-sync";
 import { mathliveListFieldWrapper } from "./mathlive-plugin";
 import { refreshMathLiveEditors } from "./editor-refresh";
 import { MathfieldElement } from "mathlive";
@@ -14,6 +15,7 @@ import { MathLiveEditorModeSettingsTab, TOGGLE_FIELDS_NAME } from "./setting";
 export default class MathLiveInEditorMode extends Plugin {
 	settings: MathLiveEditorModePluginSettings;
 	global: Global;
+	private readonly mathJaxSync = new MathJaxSync();
 	private settingsSaveTimeout: number | null = null;
 
 	async onload() {
@@ -37,6 +39,7 @@ export default class MathLiveInEditorMode extends Plugin {
 			// forceUpdate: false,
 		};
 
+		void this.mathJaxSync.update(this.settings.syncMathJaxMacros, this.global.parsedSettings.macros);
 		this.registerEditorExtension(
 			mathliveListFieldWrapper(this.settings, this.global)
 		);
@@ -78,6 +81,7 @@ export default class MathLiveInEditorMode extends Plugin {
 			this.settingsSaveTimeout = null;
 			void this.saveData(this.settings);
 		}
+		this.mathJaxSync.dispose();
 		disposeKeyboardCollapseManager();
 		document.body.removeClass("mathlive-demand-block", "mathlive-demand-inline");
 		document.body.removeClass("mathlive-hide-mathjax-block");
@@ -93,6 +97,7 @@ export default class MathLiveInEditorMode extends Plugin {
 	async saveSettings() {
 		this.updateParsedSettings();
 		await this.saveData(this.settings);
+		await this.mathJaxSync.update(this.settings.syncMathJaxMacros, this.global.parsedSettings.macros);
 		refreshMathLiveEditors();
 		// Update MathJax visibility when settings change
 		this.updateMathJaxVisibility();

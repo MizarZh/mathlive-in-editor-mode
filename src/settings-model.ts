@@ -39,6 +39,7 @@ export interface MathLiveEditorModePluginSettings {
 	inlineShortcuts: string;
 	keybindings: string;
 	immediateUpdate: boolean;
+	syncMathJaxMacros: boolean;
 	touchKeyboardProvider: TouchKeyboardProvider;
 	hideMathVirtualKeyboardOnBlur: boolean;
 	arrowKeyNavigation: boolean;
@@ -61,6 +62,7 @@ export const DEFAULT_SETTINGS: MathLiveEditorModePluginSettings = {
 	inlineShortcuts: "",
 	keybindings: "",
 	immediateUpdate: true,
+	syncMathJaxMacros: false,
 	touchKeyboardProvider: "mathlive",
 	hideMathVirtualKeyboardOnBlur: false,
 	arrowKeyNavigation: true,

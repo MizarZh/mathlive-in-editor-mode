@@ -4,6 +4,8 @@
 
 ### Added
 
+- Optionally sync custom MathLive macros with MathJax and display empty placeholders as squares.
+
 - Insert placeholders into inline shortcuts with **#?**, preview the empty boxes and spot conflicting shortcut prefixes.
 
 - Edit macros and shortcuts in rows with formula previews, record key combinations and choose actions. Advanced definitions remain editable in JSON5.

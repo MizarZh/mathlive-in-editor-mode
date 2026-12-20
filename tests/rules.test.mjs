@@ -5,7 +5,7 @@ import { buildSync } from "esbuild";
 
 const mod = {};
 const { outputFiles } = buildSync({
-	stdin: { contents: 'export * from "./src/rule-model"; export * from "./src/settings-model";', resolveDir: process.cwd() },
+	stdin: { contents: 'export * from "./src/utils"; export * from "./src/rule-model"; export * from "./src/settings-model";', resolveDir: process.cwd() },
 	write: false, bundle: true, packages: "external", format: "cjs",
 });
 new Function("module", "require", outputFiles[0].text)(mod, createRequire(import.meta.url));
@@ -60,4 +60,15 @@ test("prefix warnings are case-sensitive and include built-ins only for custom o
 	assert.deepEqual(shortcutConflicts(["intx"], ["int"]), [{ prefix: "int", longer: "intx" }]);
 	assert.deepEqual(shortcutConflicts(["fr"], ["frac"]), [{ prefix: "fr", longer: "frac" }]);
 	assert.deepEqual(shortcutConflicts(["frac"], ["frac"]), []);
+});
+
+test("sync and clipboard infer arguments and handle explicit macro objects", () => {
+	const { macroDefinition, macros2newcommands } = mod.exports;
+	assert.deepEqual(macroDefinition("pair", "#2+#1"), { def: "#2+#1", args: 2 });
+	assert.equal(macroDefinition("literal", "\\#1").args, 0);
+	assert.equal(macroDefinition("bad name", "a"), null);
+	assert.equal(macroDefinition("invalid", {args: 1, def: "#2"}), null);
+	assert.equal(macroDefinition("bundle", {package: {a:"b"}}), null);
+	assert.equal(macros2newcommands("{pair:'(#1,#2)',id:{args:1,def:'#1'},test:'q'}"),
+		"\\newcommand{\\pair}[2]{(#1,#2)}\n\\newcommand{\\id}[1]{#1}\n\\newcommand{\\test}{q}");
 });

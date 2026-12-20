@@ -56,6 +56,7 @@ Markdown note ──► CodeMirror document ──► Obsidian Live Preview (Mat
 - `src/settings-model.ts`: settings schema, defaults, JSON5 parsing, validation, and parsed runtime cache types.
 - `src/settings-preview.ts`: disposable math field and linked LaTeX input in the settings window. Reuse the editor configuration without connecting the preview to a note.
 - `src/setting.ts`: Obsidian settings UI, field-level validation display, and debounced save triggers.
+- `src/mathjax-sync.ts`: opt-in, one-way macro registration, conflict checks, cleanup and preview refresh.
 - `src/utils.ts`: JSON5 macro conversion to LaTeX `\newcommand` declarations.
 - `styles.css`: plugin UI rules, MathJax visibility rules, scoped MathLive part visibility, and bundled KaTeX font data for offline loading.
 - `manifest.json` and `versions.json`: Obsidian plugin metadata and compatibility data.
@@ -72,7 +73,7 @@ Markdown note ──► CodeMirror document ──► Obsidian Live Preview (Mat
 
 New installs use on-demand editing for both equation types. The plugin places inline widgets on the left, keeps original MathJax visible, updates source immediately, opens the MathLive keyboard after touch focus only, and enables arrow-key navigation. Mouse and keyboard focus never open a virtual keyboard automatically. Menu and manual MathLive keyboard icons are configurable separately for block and inline fields. Right-side inline placement enables the experimental private CodeMirror focus-preservation path.
 
-Macro, shortcut, and keybinding settings are parsed with JSON5. The settings tab shows validation errors beside the affected field. MathLive macros do not automatically affect Obsidian's MathJax renderer; users can copy generated `\newcommand` declarations when MathJax also needs them.
+Macro, shortcut, and keybinding settings are parsed with JSON5. The settings tab shows validation errors beside the affected field. Macro sync is off by default. Users can also copy generated `\newcommand` declarations when MathJax also needs them.
 
 ## Git workflow
 
@@ -126,6 +127,8 @@ Only classify a member as non-public here when it is absent from the correspondi
 
 - For right-side inline widgets and block widgets in quoted lines (including callouts), `src/mathlive-input-sync.ts` mutates private CodeMirror property `EditorView.inputState.composing` for the MathLive focus lifetime and around source transactions. This helps keep the field mounted when Obsidian renders a callout. Clearing a callout equation before retyping can still cause focus loss. See the [known regression](tests/issue-9.md). Public CodeMirror only exposes read-only `EditorView.composing`. Keep feature detection, preserve both prior numeric values, restore on blur and in transaction `finally`, and never leave CodeMirror in composing state.
 - `src/setting.ts` uses Obsidian settings internals `app.setting`, `openTabById()`, `activeTab`, `activeTab.headerComponent.components`, and `activeTab.updateHotkeyVisibility()`. None are in the official Obsidian API. Keep failures isolated to the Set hotkey convenience action.
+
+- The opt-in MathJax adapter uses the TeX input jax’s `parseOptions.handlers`, the `new-Command` map, internal `Token.Macro` and `base.BaseMethods.default.Macro`, and parser methods `GetBrackets` and `GetArgument`. Keep registration reversible and never replace an existing command. Test cleanup and conflicts after upgrades.
 
 No non-public MathLive method is currently used. `window.mathVirtualKeyboard`, Mathfield APIs, Obsidian `renderMath()`/`finishRenderMath()`, and Obsidian's declared global DOM/string helpers are public for this classification. The commented `app.emulateMobile()` example is not runtime usage.
 

@@ -101,6 +101,16 @@ export class MathLiveEditorModeSettingsTab extends PluginSettingTab {
 			this.equationSettings("block");
 			this.equationSettings("inline");
 
+			new Setting(this.containerEl).setName("Customization").setHeading();
+			new Setting(this.containerEl)
+				.setName("Sync macros with MathJax")
+				.setDesc("Use custom MathLive macros and show empty placeholders as squares in Obsidian previews across notes. Existing MathJax commands take priority.")
+				.addToggle(toggle => toggle.setValue(this.plugin.settings.syncMathJaxMacros)
+					.onChange(async enabled => {
+						this.plugin.settings.syncMathJaxMacros = enabled;
+						await this.plugin.saveSettings();
+					}));
+
 			const customization = this.containerEl.createDiv({ cls: "mathlive-customization" });
 			const refreshPreview = createSettingsPreview(customization, this.plugin);
 

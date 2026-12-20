@@ -101,10 +101,18 @@ lets you type `\RR` in a MathLive field to insert the symbol for the real number
 { RR: '\\mathbb{R}' }
 ```
 
-Obsidian’s built-in MathJax preview uses a separate set of macros. To use the
-same command there, click **Copy for MathJax** under **Macros**. Paste
-the generated `\newcommand` definitions into a math block before their first
-use in each note, or use a plugin that preloads MathJax definitions.
+Turn on **Sync macros with MathJax** under **Customization** to use your
+custom MathLive commands in Obsidian previews across notes. Sync runs one
+way, from the plugin settings to MathJax. It also displays empty
+`\placeholder{}` slots as squares and preserves filled slots. It never
+inserts definitions into Markdown. Macro sync is off by default.
+
+Use letter-only names with string definitions or objects containing `def`
+and an optional `args` count (0–9). Existing MathJax commands take priority.
+Disabling sync removes only the definitions still owned by this plugin.
+The definitions are local to the running app. For portable notes or an
+unsupported MathJax version, use **Copy for MathJax** and paste the generated
+`\newcommand` definitions into a math block before the first use.
 
 ### MathLive inline shortcuts
 
@@ -152,8 +160,12 @@ the isolated Obsidian replay, large-note benchmark and recorded results.
 
 ### Non-public APIs
 
-The plugin relies on two implementation details that may change when Obsidian
-or CodeMirror updates.
+Some features depend on implementation details of Obsidian, CodeMirror and MathJax.
+
+- Optional macro sync uses MathJax’s internal TeX handlers, the `new-Command`
+  map, `Token.Macro` and `BaseMethods.Macro` in `src/mathjax-sync.ts`.
+  It checks for these interfaces before registering commands. If unavailable,
+  the manual copy option still works.
 
 - In `src/mathlive-input-sync.ts`, the plugin temporarily sets CodeMirror’s
   private `EditorView.inputState.composing` property for right-side inline

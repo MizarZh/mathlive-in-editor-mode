@@ -769,6 +769,51 @@ def verify_source_buttons(cdp):
     print("PASS: Tall inline hover, first source clicks and multi-equation selection.")
 
 
+def verify_macro_sync(cdp):
+    cdp.call("Page.bringToFront")
+    result = cdp.js(r"""
+        (async () => {
+            const p = app.plugins.plugins["mathlive-in-editor-mode"];
+            const e = app.workspace.getLeavesOfType("markdown")[0].view.editor;
+            const saved = {...p.settings};
+            const wait = () => new Promise(resolve => setTimeout(resolve, 400));
+            const note = "Start\n$\\mlsample$\n\n$$\\mlpair{a}{b}+\\placeholder{}+\\alpha$$\nEnd";
+            const rows = [];
+            e.focus();
+            e.setValue(note);
+            e.setCursor(0, 0);
+            await wait();
+            try {
+                for (const [enabled, macros] of [
+                    [true, {mlsample:"x", mlpair:"#1+#2", alpha:"X"}],
+                    [true, {mlsample:{def:"y", args:0}}],
+                    [false, {mlsample:"y"}]
+                ]) {
+                    p.settings.syncMathJaxMacros = enabled;
+                    p.settings.macros = JSON.stringify(macros);
+                    await p.saveSettings();
+                    await wait();
+                    const [inline, block] = [...e.cm.contentDOM.querySelectorAll(".math")]
+                        .map(el => el.textContent.replace(/\s/g, ""));
+                    rows.push([inline, block, e.getValue() === note]);
+                }
+            } finally {
+                Object.assign(p.settings, saved);
+                await p.saveSettings();
+            }
+            return rows;
+        })()
+    """)
+    first, second, disabled = result
+    check_equal("Macro updates leave source intact", [r[2] for r in result], [True] * 3)
+    if first[0] != "𝑥" or first[1] != "𝑎+𝑏+◻+𝛼" or second[0] != "𝑦":
+        raise AssertionError(f"Unexpected macro rendering: {result}")
+    if r"\mlpair" not in second[1] or disabled[0] != r"\mlsample" or r"\placeholder" not in disabled[1]:
+        raise AssertionError(f"Macro removal failed: {result}")
+
+    print("PASS: MathJax sync, existing commands and removal.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--obsidian", type=Path, required=True, help="Linux Obsidian AppImage path")
@@ -791,6 +836,7 @@ def main():
                 verify_escape(cdp)
                 verify_vertical_navigation(cdp)
                 verify_on_demand(cdp)
+                verify_macro_sync(cdp)
                 verify_settings_preview(cdp)
 
 

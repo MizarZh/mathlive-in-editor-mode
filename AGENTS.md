@@ -71,15 +71,29 @@ Default behavior enables MathLive globally and for block equations, disables inl
 
 Macro, shortcut, and keybinding settings are parsed with JSON5. The settings tab shows validation errors beside the affected field. MathLive macros do not automatically affect Obsidian's MathJax renderer; users can copy generated `\newcommand` declarations when MathJax also needs them.
 
+## Git workflow
+
+Commit directly to `master` by default. Keep local and remote `dev` for history.
+Do not delete, update, merge into, or branch from `dev`. For an isolated
+experiment or parallel work, use a short-lived branch based on `master`.
+Do not require a pull request for normal maintainer work.
+
+- Use focused Conventional Commits in English. Include the issue number when relevant.
+- Record user-visible changes under `## Unreleased` in `CHANGELOG.md`.
+- Run `pnpm check` before committing. Use the [test guide](tests/README.md)
+  for editor regressions and performance work.
+- Follow [CONTRIBUTING.md](CONTRIBUTING.md) for releases. Prepare a release
+  only when requested. Get explicit authorization before merging, pushing,
+  publishing, or changing an existing tag or release.
+
 ## Development
 
-- Install dependencies: `pnpm install`
-- Start the development watcher: `pnpm dev`
-- Type-check and create a minified production bundle: `pnpm build`
-- Run linting: `pnpm lint`
-- Update version metadata and stage it: `pnpm version`
-
-The build entry point is `src/main.ts`, and output is written to `main.js`. Run `pnpm test` for state tests. See `tests/README.md` for the CDP replay and performance benchmark. Build before running either against Obsidian.
+- Install dependencies with `pnpm install --frozen-lockfile`.
+- Start the development watcher with `pnpm dev`.
+- Run `pnpm check` for version checks, lint, tests, type checking and a production build.
+- Run `pnpm build` to bundle `src/main.ts` into `main.js` before local CDP tests.
+- Use `pnpm release patch`, `minor` or `major` on a clean `master` for a local
+  release commit and an unprefixed tag. The script never pushes.
 
 ## Implementation Notes
 

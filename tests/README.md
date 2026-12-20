@@ -3,12 +3,11 @@
 Run from the repository root with the project dependencies installed.
 
 ```sh
-pnpm test
-pnpm lint
-pnpm build
+pnpm check
 ```
 
-Node tests use real CodeMirror state, transactions and decoration sets with
+Release tests check version bumps, tag matching and changelog extraction.
+Editor tests use real CodeMirror state, transactions and decoration sets with
 a synthetic stream of simple math delimiters. They compare incremental
 updates to a fresh rebuild. The actual Obsidian parser runs in the CDP tests.
 

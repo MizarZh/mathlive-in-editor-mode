@@ -99,8 +99,10 @@ expression when you press **Ctrl+Alt+A** inside a field.
 
 ## Development and testing
 
-Run `pnpm test` for CodeMirror state tests. See the [test guide](tests/README.md)
-for the isolated Obsidian replay, large-note benchmark and recorded results.
+See the [changelog](CHANGELOG.md) for release notes and the
+[contributor guide](CONTRIBUTING.md) for development and release steps.
+Run `pnpm check` for local checks. The [test guide](tests/README.md) covers
+the isolated Obsidian replay, large-note benchmark and recorded results.
 
 ### Non-public APIs
 

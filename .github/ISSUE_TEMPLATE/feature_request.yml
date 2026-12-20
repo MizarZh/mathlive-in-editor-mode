@@ -1,0 +1,26 @@
+name: Feature request
+description: Suggest an improvement to MathLive in Editor Mode
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do?
+      description: Describe the task or difficulty in your Obsidian workflow.
+      placeholder: I want to...
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Suggested behavior
+      description: Explain how you expect the plugin to help.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Mention any current workaround or other approach, if relevant.
+    validations:
+      required: false

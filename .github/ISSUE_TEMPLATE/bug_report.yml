@@ -1,0 +1,66 @@
+name: Bug report
+description: Report a problem with MathLive in Editor Mode
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Please report one problem per issue. Do not include note text, vault
+        paths, or other private content. A minimal equation such as `x^2` is
+        enough to describe the affected Markdown structure.
+  - type: input
+    id: plugin-version
+    attributes:
+      label: Plugin version
+      placeholder: e.g. 0.4.4
+    validations:
+      required: true
+  - type: input
+    id: obsidian-version
+    attributes:
+      label: Obsidian version and platform
+      placeholder: e.g. 1.x on Windows 11
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Include the equation type and what you expected to happen.
+      placeholder: Describe the actual and expected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Include relevant settings and whether this happens every time.
+      placeholder: |-
+        1. Open a note in editing mode...
+        2. Enter a minimal equation, such as `$$x^2$$`...
+        3. Click or navigate into the MathLive field...
+    validations:
+      required: true
+  - type: textarea
+    id: editor-context
+    attributes:
+      label: Focus and editor context
+      description: Note where focus was, how you entered or left the field, and whether split panes or a callout were involved.
+      placeholder: e.g. Focus moved to another split pane while typing.
+    validations:
+      required: false
+  - type: textarea
+    id: markdown-effects
+    attributes:
+      label: Effect on the Markdown source
+      description: Say whether the equation changed, disappeared, duplicated, or became malformed. Do not paste private note content; describe the structure or use a minimal example.
+      placeholder: e.g. The closing `$$` disappeared after leaving the field.
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Console errors or screenshots
+      description: Share relevant error text or a screenshot with note content and private details removed.
+    validations:
+      required: false

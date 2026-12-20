@@ -18,6 +18,12 @@ edit them with the plugin turned off.
 By default, the plugin updates the LaTeX in your note as you type. Turn off
 **Update LaTeX as you type** to write changes only when you leave the field.
 
+By default, **Block equations → Preserve block equation formatting** keeps
+spaces, line breaks and indentation just inside the `$$` delimiters.
+This works in both update modes. MathLive may still change spacing,
+line breaks or comments inside the expression. Edit the Markdown directly
+when exact source formatting matters.
+
 ## Choose what appears in the editor
 
 Open **Settings → MathLive in Editor Mode**. Block equations use double dollar

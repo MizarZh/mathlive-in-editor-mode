@@ -163,3 +163,9 @@ test("independent modes survive saving and downgrade to readable legacy flags", 
 		}
 	}
 });
+
+test("block formatting defaults to on and respects an explicit opt-out", () => {
+	assert.equal(loadDisplaySettings(null).preserveBlockFormat, true);
+	assert.equal(loadDisplaySettings({ display: true }).preserveBlockFormat, true);
+	assert.equal(loadDisplaySettings({ preserveBlockFormat: false }).preserveBlockFormat, false);
+});

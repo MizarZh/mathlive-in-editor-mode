@@ -2,6 +2,7 @@ import { Annotation } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import type { MathfieldElement } from "mathlive";
 import { finishRenderMath, renderMath } from "obsidian";
+import { preserveBlockPadding } from "./block-format";
 import { getOpenMenus } from "./mathlive-menu-controller";
 import type { MathLiveEditorModePluginSettings } from "./settings-model";
 
@@ -102,7 +103,7 @@ export function setupMathLiveInputSync(options: InputSyncOptions): void {
 
 	const dispatchChange = (newValue: string) => {
 		const source = getSource();
-		if (!source || !mfe.isConnected) return;
+		if (!source || source.equation === newValue || !mfe.isConnected) return;
 		const { from, to } = source.config;
 		const doc = view.state.doc;
 		const delimiter = source.isInline ? "$" : "$$";
@@ -132,10 +133,18 @@ export function setupMathLiveInputSync(options: InputSyncOptions): void {
 		if (refreshInlinePreview) refreshInlineMath(inlineMath, newValue);
 	};
 
+	const syncFieldValue = (value: string) => {
+		// Reuse the focus snapshot even after an edit clears the formula.
+		const newValue = settings.preserveBlockFormat && getSource()?.isInline === false
+			? preserveBlockPadding(editInitialValue, value)
+			: value;
+		dispatchChange(newValue);
+	};
+
 	const onInput = (event: InputEvent) => {
 		const target = event.target as MathfieldElement;
 		if (settings.immediateUpdate) {
-			if (getSource()?.equation !== target.value) dispatchChange(target.value);
+			syncFieldValue(target.value);
 			mfe.dataset.hasUnsavedChanges = "false";
 		} else {
 			mfe.dataset.hasUnsavedChanges = "true";
@@ -145,7 +154,7 @@ export function setupMathLiveInputSync(options: InputSyncOptions): void {
 
 	const onDeferredBlur = () => {
 		if (mfe.dataset.hasUnsavedChanges !== "true") return;
-		if (mfe.value !== getSource()?.equation) dispatchChange(mfe.value);
+		syncFieldValue(mfe.value);
 		mfe.dataset.hasUnsavedChanges = "false";
 	};
 	mfe.addEventListener("blur", onDeferredBlur);

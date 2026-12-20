@@ -45,6 +45,17 @@ export class MathLiveEditorModeSettingsTab extends PluginSettingTab {
 			});
 		if (mode === "native" || mode === "hidden") return;
 
+		if (kind === "block") {
+			new Setting(this.containerEl)
+				.setName("Preserve block equation formatting")
+				.setDesc("Keep spaces and line breaks just inside $$, including indentation. MathLive may reformat the formula itself.")
+				.addToggle(toggle => toggle.setValue(settings.preserveBlockFormat)
+					.onChange(async enabled => {
+						settings.preserveBlockFormat = enabled;
+						await this.plugin.saveSettings();
+					}));
+		}
+
 		if (kind === "inline" && mode !== "only") {
 			new Setting(this.containerEl)
 				.setName("Field position")

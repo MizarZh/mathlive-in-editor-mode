@@ -5,6 +5,7 @@
 ### Added
 
 - Optionally sync custom MathLive macros with MathJax and display empty placeholders as squares.
+- Preserve whitespace just inside block equation delimiters by default. You can turn this off under Block equations.
 
 - Insert placeholders into inline shortcuts with **#?**, preview the empty boxes and spot conflicting shortcut prefixes.
 

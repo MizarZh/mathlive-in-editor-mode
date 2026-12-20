@@ -814,6 +814,37 @@ def verify_macro_sync(cdp):
     print("PASS: MathJax sync, existing commands and removal.")
 
 
+def verify_block_padding(cdp):
+    for immediate in (True, False):
+        cdp.js(r"""
+            (async () => {
+                window.padPlugin = app.plugins.plugins["mathlive-in-editor-mode"];
+                window.padEditor = app.workspace.getLeavesOfType("markdown")[0].view.editor;
+                padPlugin.settings.preserveBlockFormat = true;
+                padPlugin.settings.immediateUpdate = """ + json.dumps(immediate) + r""";
+                await padPlugin.saveSettings();
+                padEditor.focus();
+                padEditor.setValue("Start\n$$\n    a + b\n  $$\nEnd");
+                padEditor.setCursor(0, 0);
+                await new Promise(resolve => setTimeout(resolve, 500));
+                window.padField = padEditor.cm.contentDOM.querySelector("math-field");
+                padField.focus();
+                padField.executeCommand("moveToMathfieldEnd");
+            })()
+        """)
+        time.sleep(0.3)
+        cdp.key("q", "KeyQ", 81, text="q")
+        time.sleep(0.4)
+        before = "Start\n$$\n    a + b\n  $$\nEnd"
+        after = "Start\n$$\n    a+bq\n  $$\nEnd"
+        check_equal("Block before blur", cdp.js("padEditor.getValue()"), after if immediate else before)
+        cdp.js("padField.blur()")
+        time.sleep(0.3)
+        check_equal("Block after blur", cdp.js("padEditor.getValue()"), after)
+    cdp.js("padPlugin.settings.preserveBlockFormat = false; padPlugin.settings.immediateUpdate = true; padPlugin.saveSettings()")
+    print("PASS: Block padding in both update modes.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--obsidian", type=Path, required=True, help="Linux Obsidian AppImage path")
@@ -837,6 +868,7 @@ def main():
                 verify_vertical_navigation(cdp)
                 verify_on_demand(cdp)
                 verify_macro_sync(cdp)
+                verify_block_padding(cdp)
                 verify_settings_preview(cdp)
 
 

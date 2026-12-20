@@ -1,6 +1,6 @@
 import { finishRenderMath, Notice, renderMath, setIcon } from "obsidian";
 import type MathLiveInEditorMode from "./main";
-import { readRules, ruleError, serializeRules, type Rule, type RuleKind } from "./rule-model";
+import { readRules, ruleError, serializeRules, shortcutConflicts, shortcutPreview, type Rule, type RuleKind } from "./rule-model";
 import { parseMathLiveSettings } from "./settings-model";
 import { macros2newcommands } from "./utils";
 
@@ -12,7 +12,7 @@ const groups = {
 	},
 	inlineShortcuts: {
 		title: "Inline shortcuts", add: "Add shortcut", columns: ["Type", "Insert LaTeX"],
-		hint: "Type a shortcut in any math field to insert the formula automatically.",
+		hint: "Click #? to insert a placeholder at the cursor. Press Tab in MathLive to move to the next empty box.",
 		example: ["ifty", "\\infty"],
 	},
 	keybindings: {
@@ -80,6 +80,8 @@ export function createRuleEditor(parent: HTMLElement, plugin: MathLiveInEditorMo
 	source.value = plugin.settings[kind];
 	source.placeholder = serializeRules(kind, [{ key: group.example[0], value: group.example[1] }]);
 	const error = panel.createDiv({ cls: "mathlive-rule-error", attr: { role: "status" } });
+	const warning = panel.createDiv({ cls: "mathlive-prefix-warning", attr: { role: "status" } });
+	warning.hidden = true;
 	const footer = panel.createDiv({ cls: "mathlive-rules-footer" });
 	const add = button(footer, "+ " + group.add);
 	if (kind === "macros") {
@@ -97,10 +99,39 @@ export function createRuleEditor(parent: HTMLElement, plugin: MathLiveInEditorMo
 		};
 	}
 
+	function checkPrefixes() {
+		if (kind !== "inlineShortcuts") return;
+		const keys = source.hidden && rows ? rows.map(row => row.key)
+			: Object.keys(plugin.global.parsedSettings.inlineShortcuts ?? {});
+		const conflicts = shortcutConflicts(keys, Object.keys(plugin.global.baseShortcuts));
+		const involved = new Set(conflicts.flatMap(({ prefix, longer }) => [prefix, longer]));
+		for (const input of Array.from(table.querySelectorAll<HTMLInputElement>(".mathlive-rule > input:first-child"))) {
+			input.classList.toggle("has-prefix-conflict", involved.has(input.value));
+		}
+		warning.empty();
+		warning.hidden = !conflicts.length;
+		if (!conflicts.length) return;
+		const custom = new Set(keys);
+		const label = (name: string) => custom.has(name) ? name : name + " (built-in)";
+		warning.createEl("strong", { text: "Shortcut overlap" });
+		const more = warning.ownerDocument.createElement("details");
+		more.hidden = conflicts.length <= 3;
+		if (!more.hidden) more.createEl("summary", { text: "Show " + (conflicts.length - 3) + " more" });
+		for (const [index, { prefix, longer }] of conflicts.entries()) {
+			const line = (index < 3 ? warning : more).createDiv();
+			line.createEl("code", { text: label(prefix) });
+			line.appendText(" may expand before you finish typing ");
+			line.createEl("code", { text: label(longer) });
+			line.appendText(".");
+		}
+		warning.appendChild(more);
+	}
+
 	function showError(message = "") {
 		error.setText(message);
 		error.hidden = !message;
 		panel.classList.toggle("is-invalid", !!message);
+		checkPrefixes();
 	}
 	function apply() {
 		const invalid = parseMathLiveSettings({ ...plugin.settings, [kind]: source.value }).errors[kind];
@@ -160,9 +191,24 @@ export function createRuleEditor(parent: HTMLElement, plugin: MathLiveInEditorMo
 				command.createSpan({ text: "\\" });
 				command.appendChild(key);
 			}
+			if (kind === "inlineShortcuts") {
+				const editor = line.createDiv({ cls: "mathlive-shortcut-editor" });
+				editor.appendChild(value);
+				const insert = button(editor, "#?");
+				insert.setAttribute("aria-label", "Insert placeholder");
+				insert.onmousedown = event => event.preventDefault();
+				insert.onclick = () => {
+					value.focus();
+					value.setRangeText("#?", value.selectionStart ?? value.value.length,
+						value.selectionEnd ?? value.value.length, "end");
+					value.dispatchEvent(new Event("input", { bubbles: true }));
+				};
+			}
 			const output = line.createDiv({ cls: "mathlive-rule-result" });
-			drawFormula(output, value.value);
-			value.oninput = () => { update(); drawFormula(output, value.value); };
+			const draw = () => drawFormula(output,
+				kind === "inlineShortcuts" ? shortcutPreview(value.value) : value.value);
+			draw();
+			value.oninput = () => { update(); draw(); };
 		}
 		const remove = button(line, "Remove row", "trash-2");
 		remove.onclick = () => {

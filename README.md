@@ -115,6 +115,15 @@ block fields.
 { ifty: '\\infty' }
 ```
 
+To create a snippet, click **#?** beside the LaTeX input. Each placeholder
+appears as a box in the preview. For example, set `qbt` to
+`\langle #?\mid #?\rangle`. In **Try your settings**, type `qbt`, fill the
+first box, press Tab and fill the second. In a note, unfinished boxes can
+appear as `\placeholder{}` in the source until you fill them.
+
+If one shortcut starts with another, the shorter one may expand first.
+The warning includes built-in shortcuts and does not prevent saving.
+
 ### MathLive keybindings
 
 Bind a key combination to a MathLive command. This example selects the entire

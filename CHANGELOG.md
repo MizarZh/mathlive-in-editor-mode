@@ -4,6 +4,8 @@
 
 ### Added
 
+- Insert placeholders into inline shortcuts with **#?**, preview the empty boxes and spot conflicting shortcut prefixes.
+
 - Edit macros and shortcuts in rows with formula previews, record key combinations and choose actions. Advanced definitions remain editable in JSON5.
 
 - Choose a display mode separately for block and inline equations. New installations use **On demand**. Existing display preferences carry over.

@@ -431,3 +431,33 @@ math-field.hide-menu::part(menu-toggle) {
 	width: 15px;
 	height: 15px;
 }
+
+.mathlive-shortcut-editor {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+}
+.mathlive-shortcut-editor input { flex: 1; }
+.mathlive-shortcut-editor button {
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-small);
+	color: var(--text-accent);
+	padding: 0 7px;
+}
+.mathlive-rule input.has-prefix-conflict {
+	border-color: var(--text-warning, var(--color-orange));
+}
+.mathlive-prefix-warning {
+	margin-top: 10px;
+	padding: 8px 10px;
+	border-radius: var(--radius-s);
+	background: rgba(var(--color-orange-rgb), 0.1);
+	font-size: var(--font-ui-small);
+	overflow-wrap: anywhere;
+}
+.mathlive-prefix-warning strong {
+	color: var(--text-warning, var(--color-orange));
+}
+.mathlive-prefix-warning div { margin-top: 4px; }
+.mathlive-prefix-warning code { font-size: inherit; }

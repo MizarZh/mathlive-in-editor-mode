@@ -55,3 +55,28 @@ export function ruleError(kind: RuleKind, rows: Rule[]): string {
 	}
 	return "";
 }
+
+// MathJax doesn't know MathLive's placeholder syntax. Substitute only in the
+// small preview, preserving escaped hashes and grouping the box as one atom.
+export function shortcutPreview(latex: string): string {
+	return latex.replace(/\\\\|\\#|#\?|\\placeholder\{\}/g, token =>
+		token === "#?" || token === "\\placeholder{}" ? "{\\square}" : token);
+}
+
+// Match proper prefixes only. Overriding a built-in of the same name is valid.
+// Built-in pairs are irrelevant unless a user definition is involved.
+export function shortcutConflicts(custom: string[], builtins: string[]) {
+	const user = new Set(custom.filter(key => key.trim()));
+	if (!user.size) return [];
+	const all = new Set([...user, ...builtins]);
+	const conflicts: { prefix: string; longer: string }[] = [];
+	for (const longer of all) {
+		for (let i = 1; i < longer.length; i++) {
+			const prefix = longer.slice(0, i);
+			if (all.has(prefix) && (user.has(prefix) || user.has(longer))) {
+				conflicts.push({ prefix, longer });
+			}
+		}
+	}
+	return conflicts;
+}

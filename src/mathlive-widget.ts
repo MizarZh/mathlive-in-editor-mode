@@ -3,6 +3,7 @@ import { EditorView, WidgetType } from "@codemirror/view";
 import { MathfieldElement } from "mathlive";
 import type { MathLiveEditorModePluginSettings, Global } from "./settings-model";
 import { getMathNavigationPositions } from "./math-boundaries";
+import { alignEditorCaret, fieldCaretX } from "./vertical-navigation";
 import { applyMathLiveSettings } from "./mathlive-settings-applier";
 import {
 	disposeMathLiveInputSync,
@@ -120,8 +121,8 @@ export class MathLiveWidget extends WidgetType {
 		) => {
 			const docLen = view.state.doc.length;
 			if (cursorPos < 0 || cursorPos > docLen) return;
-			view.dispatch({ selection: EditorSelection.cursor(cursorPos, assoc) });
 			view.focus();
+			view.dispatch({ selection: EditorSelection.cursor(cursorPos, assoc) });
 			if (placeAfterBlock) {
 				placeSelectionAfterBlockWidget(view, div);
 				view.requestMeasure({
@@ -136,18 +137,44 @@ export class MathLiveWidget extends WidgetType {
 				});
 			}
 		};
+		const currentPositions = () => getMathNavigationPositions(view.state.doc, {
+			from: Number(mfe.dataset.from),
+			to: Number(mfe.dataset.to),
+			isInline: this.isInline,
+		}, this.settings.inlineWidgetPosition);
+
+		// Wait for MathLive to exhaust internal rows (fractions, matrices, etc.).
+		let verticalKey: string | undefined;
+		const resetVerticalKey = () => { verticalKey = undefined; };
+		mfe.addEventListener("keyup", resetVerticalKey, true);
+		mfe.addEventListener("blur", resetVerticalKey);
+		mfe.addEventListener("move-out", (event) => {
+			const direction = event.detail.direction;
+			const down = direction === "downward";
+			if (direction !== "upward" && !down) return;
+			if (verticalKey !== (down ? "ArrowDown" : "ArrowUp")) return;
+			event.preventDefault();
+			const x = fieldCaretX(mfe);
+			// A deferred edit can change the closing delimiter position on blur.
+			if (mfe.dataset.hasUnsavedChanges === "true") mfe.blur();
+			const positions = currentPositions();
+			const boundary = down ? positions.forwardBoundary : positions.backwardBoundary;
+			const afterBlock = down && boundary === positions.decorationPosition;
+			exitToEditor(boundary, afterBlock ? 1 : 0, afterBlock);
+			if (x !== undefined) alignEditorCaret(view, boundary, x, down);
+		});
 		div.addEventListener("keydown", (ev: KeyboardEvent) => {
+			verticalKey = undefined;
 			if (document.activeElement !== mfe && !mfe.contains(document.activeElement)) return;
-			if (!this.settings.arrowKeyNavigation) return;
-			// Use current range from dataset (updated by dispatchChange when LaTeX changes)
-			const from = parseInt(mfe.dataset.from ?? String(this.config.from), 10);
-			const to = parseInt(mfe.dataset.to ?? String(this.config.to), 10);
-			if (Number.isNaN(from) || Number.isNaN(to)) return;
-			const positions = getMathNavigationPositions(view.state.doc, {
-				from,
-				to,
-				isInline: this.isInline,
-			}, this.settings.inlineWidgetPosition);
+			if (!this.settings.arrowKeyNavigation || ev.isComposing || ev.shiftKey ||
+				ev.altKey || ev.metaKey || ev.ctrlKey) return;
+			if (ev.key !== "ArrowLeft" && ev.key !== "ArrowRight" &&
+				ev.key !== "ArrowUp" && ev.key !== "ArrowDown") return;
+			if (!this.isInline && (ev.key === "ArrowUp" || ev.key === "ArrowDown")) {
+				verticalKey = ev.key;
+				return;
+			}
+			const positions = currentPositions();
 			const atStart = mfe.position === 0;
 			const atEnd = mfe.position === mfe.lastOffset;
 			const rightInline = this.isInline &&
@@ -171,25 +198,14 @@ export class MathLiveWidget extends WidgetType {
 				return;
 			}
 
-			// Only jump to prev/next line when at outermost level (not inside \frac{}{} etc.)
-			const info = mfe.getElementInfo?.(mfe.position);
-			const atOutermost = info?.depth === 0;
-			// Use visual lines (wrapped) instead of document lines
-			if (ev.key === "ArrowUp" && atOutermost) {
+			// Inline fields retain their existing delimiter-relative exits.
+			if (mfe.getElementInfo(mfe.position)?.depth !== 0) return;
+			if (ev.key === "ArrowUp" || ev.key === "ArrowDown") {
 				ev.preventDefault();
 				ev.stopPropagation();
-				exitToEditor(positions.backwardBoundary, rightInline ? -1 : 0);
-				return;
-			}
-			if (ev.key === "ArrowDown" && atOutermost) {
-				ev.preventDefault();
-				ev.stopPropagation();
-				exitToEditor(
-					positions.forwardBoundary,
-					rightInline || exitsAfterBlock ? 1 : 0,
-					exitsAfterBlock
-				);
-				return;
+				const down = ev.key === "ArrowDown";
+				exitToEditor(down ? positions.forwardBoundary : positions.backwardBoundary,
+					rightInline ? (down ? 1 : -1) : 0);
 			}
 
 		}, true);

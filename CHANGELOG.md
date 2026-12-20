@@ -8,6 +8,7 @@
 
 ### Changed
 
+- Up and Down now follow the cursor’s horizontal position through block equations. You can move through fractions and matrix rows and continue into the note without switching to the mouse.
 - Updated MathLive from 0.110.0 to 0.111.4 for security and editing fixes. MathLive no longer bundles the Compute Engine or its Evaluate, Simplify, and Solve menu commands.
 
 ## 0.4.4

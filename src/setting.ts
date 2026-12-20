@@ -304,7 +304,7 @@ export class MathLiveEditorModeSettingsTab extends PluginSettingTab {
 
 			new Setting(this.containerEl)
 				.setName("Navigate with arrow keys")
-				.setDesc("Use the arrow keys to move between the note and MathLive fields.")
+				.setDesc("Move between your note and MathLive fields. Up and Down keep the cursor near the same column in block equations.")
 				.addToggle((cb) => {
 					cb.setValue(this.plugin.settings.arrowKeyNavigation);
 					cb.onChange(async (ev) => {

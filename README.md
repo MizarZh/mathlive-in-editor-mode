@@ -43,6 +43,11 @@ assign a keyboard shortcut.
 - **Navigate with arrow keys** lets you move between the note and a MathLive
   field. At the start or end of an equation, press the left or right arrow
   to return to the note.
+- **Up** and **Down** aim for the same horizontal position when entering or
+  leaving a block field. Moving down through a fraction takes you through
+  the numerator, the denominator, and then the text below. Moving up reverses
+  the order. In Live Preview, the first Down press may reveal the LaTeX source
+  before you enter the field. Wrapped lines are traversed one row at a time.
 - **Keyboard for touch input** controls what opens when you tap a field.
   Choose the MathLive keyboard, the system keyboard (experimental), or
   **Do not open automatically**. Clicking a field with a mouse or entering

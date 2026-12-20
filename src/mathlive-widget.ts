@@ -43,6 +43,9 @@ function placeSelectionAfterBlockWidget(view: EditorView, widgetDom: HTMLElement
 	selection.addRange(range);
 }
 
+// CodeMirror can keep the field and its listeners while replacing the widget.
+const fieldOwners = new WeakMap<MathfieldElement, MathLiveWidget>();
+
 export class MathLiveWidget extends WidgetType {
 	equation: string;
 	config: WidgetConfig;
@@ -71,6 +74,7 @@ export class MathLiveWidget extends WidgetType {
 		const div = document.createElement("div");
 		const mfe = document.createElement("math-field") as MathfieldElement;
 		this.mathfield = mfe;
+		fieldOwners.set(mfe, this);
 		div.appendChild(mfe);
 		setupMathLiveMenuDismissal(mfe);
 		div.addClass("obsidian-mathlive-codemirror-wrapper");
@@ -96,25 +100,12 @@ export class MathLiveWidget extends WidgetType {
 		}, 0);
 
 		this.style(mfe, div);
-		const initialPositions = getMathNavigationPositions(view.state.doc, {
-			from: this.config.from,
-			to: this.config.to,
-			isInline: this.isInline,
-		}, this.settings.inlineWidgetPosition);
-		const refreshInlinePreview = this.isInline &&
-			this.settings.inlineWidgetPosition === "right";
-
 		setupMathLiveInputSync({
 			mfe,
 			view,
 			settings: this.settings,
-			// Rendered callouts can own block widgets even when the formula does not
-			// share its decoration position with the following cursor.
-			preserveWidgetDom: !this.isInline || initialPositions.decorationSide < 0,
-			refreshInlinePreview,
 			initialValue: this.equation,
-			getEquation: () => this.equation,
-			onEquationChange: (value) => { this.equation = value; },
+			getSource: () => fieldOwners.get(mfe),
 		});
 
 		// Arrow keys at boundaries: exit to LaTeX (on wrapper, capture phase, so we run before MathLive)
@@ -207,6 +198,9 @@ export class MathLiveWidget extends WidgetType {
 			"math-field"
 		)[0] as MathfieldElement;
 
+		if (!mfe?.isConnected || fieldOwners.get(mfe)?.isInline !== this.isInline) return false;
+		this.mathfield = mfe;
+		fieldOwners.set(mfe, this);
 		applyMathLiveSettings(mfe, this.settings, this.global);
 		configureTouchKeyboard(mfe, this.settings, this.isInline);
 
@@ -235,6 +229,7 @@ export class MathLiveWidget extends WidgetType {
 			"math-field"
 		)[0] as MathfieldElement;
 
+		fieldOwners.delete(mfe);
 		dismissOpenMathLiveMenu(mfe);
 		disposeMathLiveMenuDismissal(mfe);
 		disposeMathLiveInputSync(mfe);

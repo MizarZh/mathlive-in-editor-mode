@@ -61,7 +61,7 @@ export function getMathNavigationPositions(
 		backwardBoundary: beforeClosingDelimiter,
 		forwardBoundary,
 		decorationPosition: afterClosingDelimiter,
-		decorationSide: forwardBoundary === afterClosingDelimiter ? -10 : 10,
+		decorationSide: afterClosingDelimiter < closingLine.to ? -10 : 10,
 		owningPosition: afterClosingDelimiter,
 	};
 }

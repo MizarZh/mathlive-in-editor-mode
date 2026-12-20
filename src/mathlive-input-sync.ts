@@ -8,11 +8,12 @@ interface InputSyncOptions {
 	mfe: MathfieldElement;
 	view: EditorView;
 	settings: MathLiveEditorModePluginSettings;
-	preserveWidgetDom: boolean;
-	refreshInlinePreview: boolean;
 	initialValue: string;
-	getEquation: () => string;
-	onEquationChange: (value: string) => void;
+	getSource: () => {
+		config: { from: number; to: number };
+		equation: string;
+		isInline: boolean;
+	} | undefined;
 }
 
 export const mathLiveInputTransaction = Annotation.define<boolean>();
@@ -63,19 +64,26 @@ export function setupMathLiveInputSync(options: InputSyncOptions): void {
 		mfe,
 		view,
 		settings,
-		preserveWidgetDom,
-		refreshInlinePreview,
 		initialValue,
-		getEquation,
-		onEquationChange,
+		getSource,
 	} = options;
+	// A rendered callout can replace the focused field. Ordinary blocks need
+	// native Live Preview updates, which Obsidian skips while composing.
+	const needsGuard = () => {
+		const source = getSource();
+		if (!source) return false;
+		if (source.isInline) return settings.inlineWidgetPosition === "right";
+		const { doc } = view.state;
+		const { from } = source.config;
+		return from <= doc.length && /^\s*>/.test(doc.sliceString(doc.lineAt(from).from, from));
+	};
 	let editInitialValue = initialValue;
 	mfe.dataset.initialValue = editInitialValue;
 	let focusedPreviousComposing: number | undefined;
 	const beginCompositionGuard = () => {
-		editInitialValue = getEquation();
+		editInitialValue = getSource()?.equation ?? mfe.value;
 		mfe.dataset.initialValue = editInitialValue;
-		if (!preserveWidgetDom || focusedPreviousComposing !== undefined) return;
+		if (!needsGuard() || focusedPreviousComposing !== undefined) return;
 		const inputState = getCodeMirrorInputState(view);
 		if (!inputState) return;
 		focusedPreviousComposing = inputState.composing;
@@ -91,11 +99,18 @@ export function setupMathLiveInputSync(options: InputSyncOptions): void {
 	mfe.addEventListener("blur", endCompositionGuard);
 
 	const dispatchChange = (newValue: string) => {
-		const from = parseInt(mfe.dataset.from ?? "", 10);
-		const to = parseInt(mfe.dataset.to ?? "", 10);
-		if (Number.isNaN(from) || Number.isNaN(to)) return;
-		onEquationChange(newValue);
-		mfe.dataset.to = String(from + newValue.length);
+		const source = getSource();
+		if (!source || !mfe.isConnected) return;
+		const { from, to } = source.config;
+		const doc = view.state.doc;
+		const delimiter = source.isInline ? "$" : "$$";
+		// Never apply a delayed field event to an unrelated Markdown range.
+		if (from !== Number(mfe.dataset.from) || to !== Number(mfe.dataset.to) ||
+			from < delimiter.length || to < from || to + delimiter.length > doc.length ||
+			doc.sliceString(from - delimiter.length, to + delimiter.length) !==
+				delimiter + source.equation + delimiter) return;
+		const preserveWidgetDom = needsGuard();
+		const refreshInlinePreview = source.isInline && preserveWidgetDom;
 		const inputState = preserveWidgetDom ? getCodeMirrorInputState(view) : undefined;
 		const previousComposing = inputState?.composing;
 		const inlineMath = refreshInlinePreview ? findPrecedingInlineMath(mfe) : null;
@@ -106,6 +121,7 @@ export function setupMathLiveInputSync(options: InputSyncOptions): void {
 				changes: { from, to, insert: newValue },
 				annotations: mathLiveInputTransaction.of(true),
 			});
+			source.equation = newValue;
 		} finally {
 			if (preserveWidgetDom && inputState && previousComposing !== undefined) {
 				inputState.composing = previousComposing;
@@ -117,7 +133,7 @@ export function setupMathLiveInputSync(options: InputSyncOptions): void {
 	const onInput = (event: InputEvent) => {
 		const target = event.target as MathfieldElement;
 		if (settings.immediateUpdate) {
-			if (getEquation() !== target.value) dispatchChange(target.value);
+			if (getSource()?.equation !== target.value) dispatchChange(target.value);
 			mfe.dataset.hasUnsavedChanges = "false";
 		} else {
 			mfe.dataset.hasUnsavedChanges = "true";
@@ -127,7 +143,7 @@ export function setupMathLiveInputSync(options: InputSyncOptions): void {
 
 	const onDeferredBlur = () => {
 		if (mfe.dataset.hasUnsavedChanges !== "true") return;
-		if (mfe.value !== getEquation()) dispatchChange(mfe.value);
+		if (mfe.value !== getSource()?.equation) dispatchChange(mfe.value);
 		mfe.dataset.hasUnsavedChanges = "false";
 	};
 	mfe.addEventListener("blur", onDeferredBlur);

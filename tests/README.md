@@ -115,3 +115,18 @@ invalid JSON5 and recovery, checks shortcut and keybinding registration,
 and verifies that clearing and editing the preview leave the note unchanged.
 To check physical input, use the README examples, type `ifty` in the math
 field and press Ctrl+Alt+A. The infinity symbol should be selected.
+
+## Display mode compatibility
+
+The Node suite covers all 16 combinations of the four legacy visibility
+flags, the global switch, and round trips through the new mode controls.
+The CDP suite checks mixed modes, selection, switching with pending edits,
+and restoring previews after toggling the plugin.
+
+On 2026-12-21, a separate Obsidian 1.15.1 replay checked legacy defaults,
+MathLive-only blocks with both types enabled, hidden blocks, a disabled
+global switch, the single-switch prototype and an absent data.json.
+For each case the first load left the file untouched. Saving and reloading
+preserved the expected fields in both panes, MathJax visibility, and custom
+settings. An older installation without a settings file cannot be
+distinguished from a new installation.

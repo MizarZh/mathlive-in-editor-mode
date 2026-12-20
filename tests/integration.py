@@ -570,6 +570,150 @@ def verify_settings_preview(cdp):
     print("PASS: Settings preview, invalid JSON5 recovery and note isolation.")
 
 
+def verify_mixed_modes(cdp):
+    # The fixture has two inline and two block equations. The temporary
+    # editor must never redirect input to a permanent field in the same pane.
+    for inline in (True, False):
+        cdp.js(f"""
+            demandPlugin.settings.inlineOnDemand = {json.dumps(inline)};
+            demandPlugin.settings.blockOnDemand = {json.dumps(not inline)};
+            demandPlugin.saveSettings()
+        """)
+        wait_until("persistent pair", lambda: cdp.js("demandFields().length === 2"))
+        index = 0 if inline else 2
+        point = cdp.js(f"""
+            (() => {{
+                const r = demandEditor.cm.contentDOM.querySelectorAll(".math")[{index}].getBoundingClientRect();
+                return [r.left + r.width / 2, r.top + r.height / 2];
+            }})()
+        """)
+        cdp.click(*point)
+        time.sleep(0.4)
+        check_equal("Mixed field focus", cdp.js("""
+            [demandFields().length, document.activeElement.value,
+             document.activeElement.parentElement.classList.contains("mathlive-temporary")]
+        """), [3, "a+b" if inline else "xyz", True])
+        cdp.key("Escape", "Escape", 27)
+        wait_until("only persistent fields", lambda: cdp.js("demandFields().length === 2"))
+
+    result = cdp.js("""
+        (async () => {
+            const results = [];
+            for (const display of [true, false, true]) {
+                Object.assign(demandPlugin.settings, {display, blockOnDemand: false, inlineOnDemand: false,
+                    hideMathJaxBlock: false, hideMathJaxInline: true});
+                await demandPlugin.saveSettings();
+                await new Promise(resolve => setTimeout(resolve, 250));
+                const preview = demandEditor.cm.contentDOM.querySelector("span.math mjx-container");
+                results.push([demandFields().length, preview?.getBoundingClientRect().width > 0]);
+            }
+            demandPlugin.settings.hideMathJaxInline = false;
+            demandPlugin.settings.inlineOnDemand = demandPlugin.settings.blockOnDemand = true;
+            await demandPlugin.saveSettings();
+            return results;
+        })()
+    """)
+    check_equal("Global switch restores MathLive only", result, [[4, False], [0, True], [4, False]])
+    print("PASS: Mixed display modes, correct focus and global switch.")
+
+
+def verify_on_demand(cdp):
+    """Click an equation in Live Preview, switch fields and check the Markdown."""
+    cdp.js(r"""
+        (async () => {
+            window.demandPlugin = app.plugins.plugins["mathlive-in-editor-mode"];
+            window.demandEditor = app.workspace.getLeavesOfType("markdown")[0].view.editor;
+            window.demandFields = () => [...demandEditor.cm.contentDOM.querySelectorAll("math-field")];
+            demandEditor.focus();
+            demandEditor.setValue("Start\nInline $a+b$ and $x^2$.\n\n$$xyz$$\n\n$$abc$$\nEnd");
+            demandEditor.setCursor(0, 0);
+            demandPlugin.settings.blockOnDemand = demandPlugin.settings.inlineOnDemand = true;
+            await demandPlugin.saveSettings();
+        })()
+    """)
+    wait_until("four native previews", lambda: cdp.js(
+        'demandEditor.cm.contentDOM.querySelectorAll(".math").length === 4'))
+    check_equal("Idle", cdp.js("demandFields().length"), 0)
+    verify_mixed_modes(cdp)
+
+    def click(index, expected):
+        point = cdp.js(f"""
+            (() => {{
+                const rect = demandEditor.cm.contentDOM.querySelectorAll(".math")[{index}].getBoundingClientRect();
+                return [rect.left + rect.width / 2, rect.top + rect.height / 2];
+            }})()
+        """)
+        cdp.click(*point)
+        time.sleep(0.4)
+        check_equal("One focused equation", cdp.js(
+            'demandFields().map(m => [m.value, document.activeElement === m])'), [[expected, True]])
+
+    click(0, "a+b")
+    cdp.key("s", "KeyS", 83, text="s")
+    wait_until("immediate edit", lambda: cdp.js('demandEditor.getLine(1).includes("a+bs")'))
+    cdp.key("Escape", "Escape", 27)
+    wait_until("dismiss on Escape", lambda: cdp.js("!demandFields().length"))
+    check_equal("Cancel inline", cdp.js("demandEditor.getLine(1)"), "Inline $a+b$ and $x^2$.")
+    cdp.js("demandPlugin.settings.immediateUpdate = false")
+    click(2, "xyz")
+    cdp.key("s", "KeyS", 83, text="s")
+    time.sleep(0.25)
+    check_equal("Defer block edit", cdp.js("demandEditor.getLine(3)"), "$$xyz$$")
+    click(3, "abc")
+    check_equal("Commit previous block", cdp.js("demandEditor.getLine(3)"), "$$xyzs$$")
+    cdp.js("demandEditor.focus(); demandEditor.setCursor(0, 1)")
+    wait_until("leave equation", lambda: cdp.js("!demandFields().length"))
+    cdp.js("demandEditor.setCursor(1, 8)")
+    wait_until("source activates field", lambda: cdp.js(
+        'demandFields().length === 1 && demandFields()[0].value === "a+b" && demandEditor.cm.hasFocus'))
+    verify_source_buttons(cdp)
+    cdp.js("demandPlugin.settings.immediateUpdate = true; demandPlugin.settings.blockOnDemand = demandPlugin.settings.inlineOnDemand = false; demandPlugin.saveSettings()")
+    wait_until("restore always visible", lambda: cdp.js("demandFields().length === 3"))
+    print("PASS: On-demand activation, cancel, deferred switch and source editing.")
+
+
+def verify_source_buttons(cdp):
+    matrix = r"\begin{pmatrix}a&b\\c&d\\e&f\\g&h\\i&j\end{pmatrix}"
+    note = "Start\n\nInline $" + matrix + "$ and $x^2$.\n\n$$xyz$$\n\nEnd"
+    cdp.js(f"demandEditor.setValue({json.dumps(note)}); demandEditor.setCursor(0, 0)")
+    wait_until("matrix preview", lambda: cdp.js(
+        '!!demandEditor.cm.contentDOM.querySelector("span.math mjx-mtable")'))
+    for selector, button, expected in [
+        ("span.math", ".mathlive-edit-source", matrix),
+        ("div.math-block", ".edit-block-button", "xyz"),
+    ]:
+        cdp.js("demandEditor.setCursor(0, 0)")
+        time.sleep(0.3)
+        x, y, height, rendered = cdp.js(f"""
+            (() => {{
+                const math = demandEditor.cm.contentDOM.querySelector("{selector}");
+                const b = math.getBoundingClientRect();
+                return [b.x + b.width / 2, b.y + 4, b.height,
+                    math.querySelector("mjx-math").getBoundingClientRect().height];
+            }})()
+        """)
+        if height + 1 < rendered:
+            raise AssertionError(f"Hover area {height}px is shorter than math {rendered}px")
+        cdp.call("Input.dispatchMouseEvent", type="mouseMoved", x=x, y=y)
+        point = wait_until(button, lambda: cdp.js(f"""
+            (() => {{
+                const r = demandEditor.cm.dom.querySelector("{button}")?.getBoundingClientRect();
+                return r?.width ? [r.x + r.width / 2, r.y + r.height / 2] : null;
+            }})()
+        """))
+        cdp.call("Input.dispatchMouseEvent", type="mouseMoved", x=point[0], y=point[1])
+        cdp.click(*point)
+        time.sleep(0.4)
+        check_equal("First source click", cdp.js("""
+            [demandEditor.getSelection(), demandEditor.cm.hasFocus,
+             demandFields().map(m => demandEditor.getValue().slice(+m.dataset.from, +m.dataset.to))]
+        """), [expected, True, [expected]])
+    cdp.js("demandEditor.setSelection({line:2,ch:0},{line:4,ch:7})")
+    wait_until("multi-equation selection", lambda: cdp.js("!demandFields().length"))
+    check_equal("Source buttons preserve Markdown", cdp.js("demandEditor.getValue()"), note)
+    print("PASS: Tall inline hover, first source clicks and multi-equation selection.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--obsidian", type=Path, required=True, help="Linux Obsidian AppImage path")
@@ -591,6 +735,7 @@ def main():
                 print("PASS: Both panes and the Markdown file match before and after reload.", flush=True)
                 verify_escape(cdp)
                 verify_vertical_navigation(cdp)
+                verify_on_demand(cdp)
                 verify_settings_preview(cdp)
 
 

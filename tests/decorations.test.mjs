@@ -9,6 +9,7 @@ const { outputFiles } = buildSync({
 	stdin: {
 		contents: `
 			export * from "./src/mathlive-plugin";
+			export * from "./src/display-mode";
 			export * from "./src/mathlive-input-sync";
 			export * from "./src/editor-refresh";
 		`,
@@ -115,3 +116,50 @@ for (const inlineWidgetPosition of ["left", "right"]) {
 		f.update({ changes: {from: 0, to: 10} });
 	});
 }
+
+const { loadDisplaySettings, getDisplayMode, setDisplayMode } = mod.exports;
+const modes = settings => ["block", "inline"].map(kind => getDisplayMode(settings, kind));
+
+test("only a new install defaults to two on-demand modes", () => {
+	assert.deepEqual(modes(loadDisplaySettings(null)), ["demand", "demand"]);
+	assert.deepEqual(modes(loadDisplaySettings({})), ["always", "native"]);
+	const saved = { onDemand: true, inlineDisplay: true, macros: "{}", custom: 7 };
+	const settings = loadDisplaySettings(saved);
+	assert.deepEqual(modes(settings), ["demand", "demand"]);
+	assert.equal(settings.custom, 7);
+	assert.equal(saved.onDemand, true);
+	assert.equal(settings.onDemand, undefined);
+	assert.deepEqual(modes(loadDisplaySettings({ ...saved, inlineDisplay: false })), ["demand", "native"]);
+});
+
+test("preserve legacy display combinations, including both hidden", () => {
+	const legacy = [[false, false, "native"], [false, true, "hidden"],
+		[true, false, "always"], [true, true, "only"]];
+	for (const [blockDisplay, hideMathJaxBlock, block] of legacy) {
+		for (const [inlineDisplay, hideMathJaxInline, inline] of legacy) {
+			const saved = { blockDisplay, hideMathJaxBlock, inlineDisplay, hideMathJaxInline };
+			const settings = loadDisplaySettings(saved);
+			assert.deepEqual(modes(settings), [block, inline]);
+			settings.display = false;
+			assert.deepEqual(modes(settings), ["native", "native"]);
+			settings.display = true;
+			assert.deepEqual(modes(settings), [block, inline]);
+		}
+	}
+});
+
+test("independent modes survive saving and downgrade to readable legacy flags", () => {
+	const values = ["native", "demand", "always", "only"];
+	for (const block of values) {
+		for (const inline of values) {
+			const settings = loadDisplaySettings(null);
+			setDisplayMode(settings, "block", block);
+			setDisplayMode(settings, "inline", inline);
+			assert.deepEqual(modes(loadDisplaySettings(JSON.parse(JSON.stringify(settings)))), [block, inline]);
+			delete settings.blockOnDemand;
+			delete settings.inlineOnDemand;
+			assert.deepEqual(modes(loadDisplaySettings(settings)), [block, inline].map(
+				mode => mode === "demand" ? "always" : mode));
+		}
+	}
+});

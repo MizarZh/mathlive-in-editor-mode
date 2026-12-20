@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.5.0
+
 ### Added
 
 - Optionally sync custom MathLive macros with MathJax and display empty placeholders as squares.

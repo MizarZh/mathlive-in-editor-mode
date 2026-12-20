@@ -83,3 +83,17 @@ Two failures reproduced on both builds:
 
 These extra checks used a desktop keyboard and mouse. They do not cover
 physical Android devices, mobile IMEs or separate pop-out windows.
+
+## Escape regression (MathLive 0.111.4)
+
+The CDP replay also checks Escape in an ordinary block after typing a character.
+It verifies the restored LaTeX and math mode, then reopens the field, selects
+the expression via the menu or Ctrl+A, and checks the next character in both
+MathLive and the note. A plain Select All without a preceding edit and Escape
+does not reproduce the original failure.
+
+Separate cases check that Escape closes a menu without reverting the edit,
+lets MathLive complete `\frac`, and preserves the field while an IME is active.
+The IME test uses CDP `Input.imeSetComposition`, verifies `isComposing` on the
+Escape event, then explicitly cancels the preedit. This does not test an OS
+candidate window or a mobile keyboard.

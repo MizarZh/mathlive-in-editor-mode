@@ -323,6 +323,104 @@ def verify_display_settings(cdp):
     ])
 
 
+def verify_escape(cdp):
+    """Escape should cancel an ordinary edit without stealing nested interactions."""
+    cdp.call("Page.bringToFront")
+    cdp.js("""
+        app.workspace.getLeavesOfType("markdown")[0].detach();
+        void (window.escapeEditor = app.workspace.getLeavesOfType("markdown")[0].view.editor);
+    """)
+
+    def click_part(selector):
+        xy = wait_until(selector, lambda: cdp.js(f"""
+            (() => {{
+                const root = escapeField.shadowRoot;
+                const item = {selector};
+                const r = item?.getBoundingClientRect();
+                return r?.width && r.height ? [r.x + r.width / 2, r.y + r.height / 2] : null;
+            }})()
+        """))
+        cdp.click(*xy)
+        time.sleep(0.35)
+
+    content = 'root.querySelector("[part=content]")'
+    menu = 'root.querySelector("[part~=menu-toggle]")'
+    select_all = '[...root.querySelectorAll("menu li")].find(el => el.textContent.startsWith("Select All"))'
+    for case in ("menu", "command", "ime", "select-all", "ctrl-a"):
+        cdp.js(r"""
+            (async () => {
+                const e = escapeEditor;
+                e.focus();
+                e.setValue("reset");
+                await new Promise(r => setTimeout(r, 200));
+                e.setValue("Start\n$a+b$\n$$xyz$$\nEnd");
+                e.setCursor(0, 0);
+            })()
+        """)
+        wait_until("fresh block field", lambda: cdp.js("""
+            window.escapeField = escapeEditor.cm.contentDOM.querySelectorAll("math-field")[1];
+            escapeField?.value === "xyz"
+        """))
+        click_part(content)
+        cdp.js('escapeField.executeCommand("moveToMathfieldEnd")')
+        cdp.key("s", "KeyS", 83, text="s")
+        wait_until("first edit", lambda: cdp.js('escapeEditor.getLine(2) === "$$xyzs$$"'))
+        if case == "menu":
+            click_part(menu)
+            wait_until("open menu", lambda: cdp.js('!!escapeField.shadowRoot.querySelector("menu")'))
+        elif case == "command":
+            cdp.key("\\", "Backslash", 220, text="\\")
+            for letter in "frac":
+                cdp.key(letter, "Key" + letter.upper(), ord(letter.upper()), text=letter)
+                time.sleep(0.09)
+            check_equal("LaTeX command mode", cdp.js("escapeField.mode"), "latex")
+        elif case == "ime":
+            cdp.js("""
+                window.escapeComposing = false;
+                escapeField.addEventListener("keydown", ev => {
+                    window.escapeComposing = ev.isComposing;
+                }, {capture: true, once: true});
+            """)
+            cdp.call("Input.imeSetComposition", text="ni", selectionStart=2, selectionEnd=2)
+
+        cdp.key("Escape", "Escape", 27)
+        time.sleep(0.4)
+        state = cdp.js("""[escapeField.mode, escapeField.value, escapeEditor.getLine(2),
+            document.activeElement === escapeField, !!escapeField.shadowRoot.querySelector("menu")]""")
+        if case == "command":
+            if not state[1].startswith(r"xyzs\frac"):
+                raise AssertionError(f"Escape did not complete the command: {state}")
+            check_equal(case, state, ["math", state[1], "$$" + state[1] + "$$", True, False])
+            continue
+        if case in ("menu", "ime"):
+            check_equal(case, state, ["math", "xyzs", "$$xyzs$$", True, False])
+            if case == "ime":
+                check_equal("Escape during composition", cdp.js("escapeComposing"), True)
+                # CDP has no OS candidate window. Explicitly cancel its preedit.
+                cdp.call("Input.imeSetComposition", text="", selectionStart=0, selectionEnd=0)
+            expected = "xyzsa"
+        else:
+            check_equal(case, state, ["math", "xyz", "$$xyz$$", False, False])
+            click_part(content)
+            if case == "select-all":
+                click_part(menu)
+                click_part(select_all)
+            else:
+                cdp.key("a", "KeyA", 65, modifiers=2)
+            wait_until("full selection", lambda: cdp.js("""
+                escapeField.selection.ranges[0][0] === 0 &&
+                escapeField.selection.ranges[0][1] === escapeField.lastOffset
+            """))
+            expected = "a"
+
+        cdp.key("a", "KeyA", 65, text="a")
+        time.sleep(0.4)
+        check_equal(case + " subsequent input", cdp.js("""
+            [escapeField.value, escapeEditor.getLine(2), document.activeElement === escapeField]
+        """), [expected, "$$" + expected + "$$", True])
+    print("PASS: Escape with menu, LaTeX completion, IME, menu Select All and Ctrl+A.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--obsidian", type=Path, required=True, help="Linux Obsidian AppImage path")
@@ -341,7 +439,8 @@ def main():
                 replay(cdp, vault)
                 verify_display_settings(cdp)
                 verify_document(cdp, vault, "After display changes")
-    print("PASS: Both split panes and the Markdown file match before and after reload.")
+                print("PASS: Both panes and the Markdown file match before and after reload.", flush=True)
+                verify_escape(cdp)
 
 
 if __name__ == "__main__":

@@ -1,11 +1,11 @@
-import { Plugin } from "obsidian";
+import { Notice, Plugin } from "obsidian";
+import { getDisplayMode, loadDisplaySettings } from "./display-mode";
 import { mathliveListFieldWrapper } from "./mathlive-plugin";
 import { refreshMathLiveEditors } from "./editor-refresh";
 import { MathfieldElement } from "mathlive";
 import { disposeKeyboardCollapseManager } from "./keyboard-collapse-manager";
 import {
 	MathLiveEditorModePluginSettings,
-	DEFAULT_SETTINGS,
 	Global,
 	parseMathLiveSettings,
 } from "./settings-model";
@@ -42,18 +42,30 @@ export default class MathLiveInEditorMode extends Plugin {
 		);
 
 		this.addCommand({
+			id: "toggle-on-demand",
+			name: "Toggle on-demand editing",
+			callback: async () => {
+				const s = this.settings;
+				if (!s.blockDisplay && !s.inlineDisplay) {
+					new Notice("Choose a MathLive display mode in settings first.");
+					return;
+				}
+				s.display = true;
+				// Flip each enabled type independently so a second toggle restores
+				// mixed configurations and any previous MathLive-only preference.
+				if (s.blockDisplay) s.blockOnDemand = !s.blockOnDemand;
+				if (s.inlineDisplay) s.inlineOnDemand = !s.inlineOnDemand;
+				await this.saveSettings();
+				new Notice("Toggled on-demand editing for enabled equations.");
+			},
+		});
+
+		this.addCommand({
 			id: "toggle-mathfield",
 			name: TOGGLE_FIELDS_NAME,
-			editorCallback: async (editor, view) => {
+			editorCallback: async () => {
 				this.settings.display = !this.settings.display;
-				// console.log("toggle mathlive block display");
 				await this.saveSettings();
-				if (this.settings.display) {
-					this.updateMathJaxVisibility();
-				} else {
-					this.updateMathJaxVisibility(true);
-				}
-				// new Notice("Toggle successfully!");
 			},
 		});
 
@@ -67,6 +79,7 @@ export default class MathLiveInEditorMode extends Plugin {
 			void this.saveData(this.settings);
 		}
 		disposeKeyboardCollapseManager();
+		document.body.removeClass("mathlive-demand-block", "mathlive-demand-inline");
 		document.body.removeClass("mathlive-hide-mathjax-block");
 		document.body.removeClass("mathlive-hide-mathjax-inline");
 	}
@@ -74,11 +87,7 @@ export default class MathLiveInEditorMode extends Plugin {
 	async loadSettings() {
 		const loadedSettings = await this.loadData() as Record<string, unknown> | null;
 		if (loadedSettings) delete loadedSettings.mathVirtualKeyboardMode;
-		this.settings = Object.assign(
-			{},
-			DEFAULT_SETTINGS,
-			loadedSettings
-		);
+		this.settings = loadDisplaySettings(loadedSettings);
 	}
 
 	async saveSettings() {
@@ -111,23 +120,12 @@ export default class MathLiveInEditorMode extends Plugin {
 		this.global.parsedSettings = parsed;
 	}
 
-	updateMathJaxVisibility(onlyRemove: boolean = false) {
-		document.body.removeClass("mathlive-hide-mathjax-block");
-		document.body.removeClass("mathlive-hide-mathjax-inline");
-
-		if (onlyRemove) {
-			return;
-		}
-
-		const { hideMathJaxBlock, hideMathJaxInline } = this.settings;
-
-		if (hideMathJaxBlock && hideMathJaxInline) {
-			document.body.addClass("mathlive-hide-mathjax-block");
-			document.body.addClass("mathlive-hide-mathjax-inline");
-		} else if (hideMathJaxBlock && !hideMathJaxInline) {
-			document.body.addClass("mathlive-hide-mathjax-block");
-		} else if (!hideMathJaxBlock && hideMathJaxInline) {
-			document.body.addClass("mathlive-hide-mathjax-inline");
+	updateMathJaxVisibility() {
+		for (const kind of ["block", "inline"] as const) {
+			const mode = getDisplayMode(this.settings, kind);
+			document.body.classList.toggle("mathlive-demand-" + kind, mode === "demand");
+			document.body.classList.toggle("mathlive-hide-mathjax-" + kind,
+				mode === "only" || mode === "hidden");
 		}
 	}
 }

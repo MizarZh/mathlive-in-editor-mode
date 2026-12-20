@@ -4,6 +4,7 @@
 
 ### Added
 
+- Choose a display mode separately for block and inline equations. New installations use **On demand**. Existing display preferences carry over.
 - Try macros, inline shortcuts and keybindings in the settings tab with a live MathLive field and editable LaTeX source.
 
 ### Fixed

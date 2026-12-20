@@ -1,3 +1,4 @@
+import { getDisplayMode } from "./display-mode";
 /** Build MathLive widget decorations from Markdown math syntax nodes. */
 import { syntaxTree } from "@codemirror/language";
 import { EditorState, RangeSetBuilder } from "@codemirror/state";
@@ -11,11 +12,15 @@ export function buildMathLiveDecorations(
 	settings: MathLiveEditorModePluginSettings,
 	global: Global,
 	previous: DecorationSet = Decoration.none,
-	firstChange = 0
+	firstChange = 0,
+	target: { from: number; to: number } | null = null
 ): DecorationSet {
-	if (!settings.display || (!settings.blockDisplay && !settings.inlineDisplay)) {
-		return Decoration.none;
-	}
+	// Permanent and temporary fields live in separate decoration sets.
+	const matches = (mode: ReturnType<typeof getDisplayMode>) =>
+		target ? mode === "demand" : mode === "always" || mode === "only";
+	const inline = matches(getDisplayMode(settings, "inline"));
+	const block = matches(getDisplayMode(settings, "block"));
+	if (!inline && !block) return Decoration.none;
 
 	// Always consult the new parse: fences, delimiters and background parsing
 	// can change which formulas exist far outside the edited line.
@@ -36,7 +41,11 @@ export function buildMathLiveDecorations(
 		const from = begin;
 		const to = cursor.from;
 		begin = -1;
-		if (isInline ? !settings.inlineDisplay : !settings.blockDisplay) continue;
+		if (target) {
+			if (from > target.from) break;
+			if (target.to > to) continue;
+		}
+		if (isInline ? !inline : !block) continue;
 
 		// Reuse only at identical source coordinates. A block's side depends
 		// on the character following its closing delimiter.
@@ -58,6 +67,7 @@ export function buildMathLiveDecorations(
 			block: !isInline,
 			side: positions.decorationSide,
 		}));
+		if (target) break;
 	} while (cursor.next());
 
 	return unchanged && !old.value ? previous : builder.finish();

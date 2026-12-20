@@ -1,3 +1,4 @@
+import { getDisplayMode } from "./display-mode";
 import { ChangeDesc, EditorSelection } from "@codemirror/state";
 import { EditorView, WidgetType } from "@codemirror/view";
 import { MathfieldElement } from "mathlive";
@@ -271,41 +272,14 @@ export class MathLiveWidget extends WidgetType {
 		}
 	}
 	style(mfe: MathfieldElement, div: HTMLDivElement) {
-		if (this.settings.display) {
-			// display
-			div.removeClass("hidden");
-			if (this.isInline) {
-				// inline
-				div.addClass("inline");
-				this.changeCSSClass(this.settings.inlineDisplay, div, "hidden");
-				this.changeCSSClass(
-					this.settings.inlineKeyboardIcon,
-					mfe,
-					"hide-keyboard"
-				);
-				this.changeCSSClass(
-					this.settings.inlineMenuIcon,
-					mfe,
-					"hide-menu"
-				);
-			} else {
-				// block
-				div.removeClass("inline");
-				this.changeCSSClass(this.settings.blockDisplay, div, "hidden");
-				this.changeCSSClass(
-					this.settings.blockKeyboardIcon,
-					mfe,
-					"hide-keyboard"
-				);
-				this.changeCSSClass(
-					this.settings.blockMenuIcon,
-					mfe,
-					"hide-menu"
-				);
-			}
-		} else {
-			div.addClass("hidden");
-		}
+		const mode = getDisplayMode(this.settings, this.isInline ? "inline" : "block");
+		div.classList.toggle("inline", this.isInline);
+		div.classList.toggle("hidden", mode === "native" || mode === "hidden");
+		div.classList.toggle("mathlive-temporary", mode === "demand");
+		this.changeCSSClass(this.isInline ? this.settings.inlineKeyboardIcon : this.settings.blockKeyboardIcon,
+			mfe, "hide-keyboard");
+		this.changeCSSClass(this.isInline ? this.settings.inlineMenuIcon : this.settings.blockMenuIcon,
+			mfe, "hide-menu");
 	}
 
 	changeCSSClass(c: boolean, elem: HTMLElement, className: string) {

@@ -52,7 +52,8 @@ function refreshInlineMath(math: HTMLElement | null, source: string): void {
 	if (!math?.isConnected) return;
 	try {
 		const rendered = renderMath(source, false);
-		math.replaceChildren(...Array.from(rendered.childNodes));
+		// Preserve the MathJax container targeted by the preview visibility rules.
+		math.replaceChildren(rendered);
 		void finishRenderMath();
 	} catch {
 		// Partial LaTeX can be temporarily invalid while the user is typing.

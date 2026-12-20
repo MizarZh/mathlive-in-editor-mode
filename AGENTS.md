@@ -52,6 +52,7 @@ Markdown note ──► CodeMirror document ──► Obsidian Live Preview (Mat
 
 ### Settings, assets, and build
 
+- `src/display-mode.ts`: per-type display modes, new-install defaults and compatibility with legacy display flags.
 - `src/settings-model.ts`: settings schema, defaults, JSON5 parsing, validation, and parsed runtime cache types.
 - `src/settings-preview.ts`: disposable math field and linked LaTeX input in the settings window. Reuse the editor configuration without connecting the preview to a note.
 - `src/setting.ts`: Obsidian settings UI, field-level validation display, and debounced save triggers.
@@ -69,7 +70,7 @@ Markdown note ──► CodeMirror document ──► Obsidian Live Preview (Mat
 
 ## Settings
 
-Default behavior enables MathLive globally and for block equations, disables inline MathLive, places inline widgets on the left, keeps original MathJax visible, updates source immediately, opens the MathLive keyboard after touch focus only, and enables arrow-key navigation. Mouse and keyboard focus never open a virtual keyboard automatically. Menu and manual MathLive keyboard icons are configurable separately for block and inline fields. Right-side inline placement enables the experimental private CodeMirror focus-preservation path.
+New installs use on-demand editing for both equation types. The plugin places inline widgets on the left, keeps original MathJax visible, updates source immediately, opens the MathLive keyboard after touch focus only, and enables arrow-key navigation. Mouse and keyboard focus never open a virtual keyboard automatically. Menu and manual MathLive keyboard icons are configurable separately for block and inline fields. Right-side inline placement enables the experimental private CodeMirror focus-preservation path.
 
 Macro, shortcut, and keybinding settings are parsed with JSON5. The settings tab shows validation errors beside the affected field. MathLive macros do not automatically affect Obsidian's MathJax renderer; users can copy generated `\newcommand` declarations when MathJax also needs them.
 

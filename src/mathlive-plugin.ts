@@ -1,9 +1,11 @@
+import { getDisplayMode } from "./display-mode";
 import { syntaxTree } from "@codemirror/language";
 import { Extension, StateField, Transaction } from "@codemirror/state";
-import { DecorationSet, EditorView } from "@codemirror/view";
+import { Decoration, DecorationSet, EditorView } from "@codemirror/view";
 import { buildMathLiveDecorations } from "./mathlive-decorations";
 import { mathLiveInputTransaction } from "./mathlive-input-sync";
 import { MathLiveWidget } from "./mathlive-widget";
+import { onDemandEditing, showEquation } from "./on-demand";
 import { createMathNavigation } from "./editor-math-navigation";
 import {
 	mathLiveSettingsChanged,
@@ -15,11 +17,17 @@ export const mathliveListFieldWrapper = (
 	settings: MathLiveEditorModePluginSettings,
 	global: Global
 ): Extension => {
-	const mathliveListField = StateField.define<DecorationSet>({
-		create(state): DecorationSet {
-			return buildMathLiveDecorations(state, settings, global);
+	// Selection changes only update the temporary field. Persistent fields
+	// keep their DOM and focus when another type uses on-demand editing.
+	const field = (temporary: boolean) => StateField.define<DecorationSet>({
+		create(state) {
+			return temporary ? Decoration.none : buildMathLiveDecorations(state, settings, global);
 		},
-		update(oldState: DecorationSet, transaction: Transaction): DecorationSet {
+		update(oldState, transaction: Transaction) {
+			const settingsChanged = transaction.effects.some(effect => effect.is(mathLiveSettingsChanged));
+			if (temporary && (settingsChanged || transaction.state.readOnly ||
+				(getDisplayMode(settings, "inline") !== "demand" &&
+				getDisplayMode(settings, "block") !== "demand"))) return Decoration.none;
 			let firstChange = transaction.startState.doc.length + 1;
 			transaction.changes.iterChangedRanges((from) => {
 				firstChange = Math.min(firstChange, from);
@@ -35,9 +43,18 @@ export const mathliveListFieldWrapper = (
 				});
 				return oldState.map(transaction.changes);
 			}
-			const settingsChanged = transaction.effects.some((effect) =>
-				effect.is(mathLiveSettingsChanged)
-			);
+			if (temporary) {
+				const request = transaction.effects.find(effect => effect.is(showEquation));
+				const { state, selection } = transaction;
+				if (request) {
+					const pos = request.value;
+					if (pos === null) return Decoration.none;
+					return buildMathLiveDecorations(state, settings, global, undefined, 0, { from: pos, to: pos });
+				}
+				if (!selection && !transaction.docChanged) return oldState;
+				if (state.selection.ranges.length !== 1 || (!selection && !oldState.size)) return Decoration.none;
+				return buildMathLiveDecorations(state, settings, global, oldState, firstChange, state.selection.main);
+			}
 			const syntaxTreeChanged =
 				syntaxTree(transaction.startState) !== syntaxTree(transaction.state);
 			if (!transaction.docChanged && !settingsChanged && !syntaxTreeChanged) {
@@ -46,12 +63,8 @@ export const mathliveListFieldWrapper = (
 			return buildMathLiveDecorations(transaction.state, settings, global,
 				settingsChanged ? undefined : oldState, firstChange);
 		},
-		provide(field): Extension {
-			return [
-				EditorView.decorations.from(field),
-				createMathNavigation(settings),
-			];
-		},
+		provide: f => EditorView.decorations.from(f),
 	});
-	return [mathliveListField, trackMathLiveEditorViews];
+	return [field(false), field(true), createMathNavigation(settings),
+		trackMathLiveEditorViews, onDemandEditing(settings)];
 };

@@ -1,4 +1,5 @@
 import { App, PluginSettingTab, Setting, Notice } from "obsidian";
+import { getDisplayMode, setDisplayMode, type DisplayMode, type EquationKind } from "./display-mode";
 import type MathLiveInEditorMode from "./main";
 import { createSettingsPreview } from "./settings-preview";
 import { macros2newcommands } from "./utils";
@@ -18,12 +19,65 @@ export class MathLiveEditorModeSettingsTab extends PluginSettingTab {
 		this.plugin = plugin;
 	}
 
+	private equationSettings(kind: EquationKind) {
+		const settings = this.plugin.settings;
+		const mode = getDisplayMode(settings, kind);
+		const descriptions: Record<DisplayMode, string> = {
+			native: "Use Obsidian’s built-in equation editor and preview.",
+			demand: "Click a preview or edit its LaTeX to show a MathLive field.",
+			always: "Show the MathLive field alongside Obsidian’s preview.",
+			only: "Show the MathLive field and hide the MathJax preview.",
+			hidden: "Your previous settings hide both the field and the preview.",
+		};
+		new Setting(this.containerEl).setName(kind === "block" ? "Block equations" : "Inline equations").setHeading();
+		new Setting(this.containerEl)
+			.setName("Display mode")
+			.setDesc(descriptions[mode])
+			.addDropdown(dropdown => {
+				dropdown.addOptions({
+					native: "Obsidian default",
+					demand: "On demand",
+					always: "Always visible",
+					only: "MathLive only",
+				});
+				if (mode === "hidden") dropdown.addOption("hidden", "Both hidden (legacy)");
+				dropdown.setValue(mode).onChange(async value => {
+					setDisplayMode(settings, kind, value as DisplayMode);
+					await this.plugin.saveSettings();
+					this.display();
+				});
+			});
+		if (mode === "native" || mode === "hidden") return;
+
+		if (kind === "inline" && mode !== "only") {
+			new Setting(this.containerEl)
+				.setName("Field position")
+				.setDesc("Right-side placement is experimental.")
+				.addDropdown(dropdown => dropdown.addOptions({ left: "Left", right: "Right" })
+					.setValue(settings.inlineWidgetPosition).onChange(async value => {
+						if (value !== "left" && value !== "right") return;
+						settings.inlineWidgetPosition = value;
+						await this.plugin.saveSettings();
+					}));
+		}
+		for (const [key, label] of [
+			[kind === "block" ? "blockMenuIcon" : "inlineMenuIcon", "Show menu button"],
+			[kind === "block" ? "blockKeyboardIcon" : "inlineKeyboardIcon", "Show keyboard button"],
+		] as const) {
+			new Setting(this.containerEl).setName(label)
+				.addToggle(toggle => toggle.setValue(settings[key]).onChange(async enabled => {
+					settings[key] = enabled;
+					await this.plugin.saveSettings();
+				}));
+		}
+	}
+
 	display(): void {
 		this.containerEl.empty();
 
 		new Setting(this.containerEl)
-			.setName("Show MathLive fields")
-			.setDesc("Show editable math fields in the Markdown editor. Turn this off to hide all MathLive fields.")
+			.setName("Enable MathLive")
+			.setDesc("Turn off to use Obsidian’s default display without changing your preferences.")
 			.addToggle((cb) => {
 				cb.setValue(this.plugin.settings.display);
 				cb.onChange(async (ev) => {
@@ -48,126 +102,8 @@ export class MathLiveEditorModeSettingsTab extends PluginSettingTab {
 			});
 
 		if (this.plugin.settings.display) {
-			new Setting(this.containerEl).setName("Block equations").setHeading();
-
-			new Setting(this.containerEl)
-				.setName("Show MathLive for block equations")
-				.setDesc("Show an editable field below each block equation ($$…$$).")
-				.addToggle((cb) => {
-					cb.setValue(this.plugin.settings.blockDisplay);
-					cb.onChange(async (ev) => {
-						this.plugin.settings.blockDisplay = ev;
-						await this.plugin.saveSettings();
-						new Notice(ev ? "Block fields enabled." : "Block fields disabled.");
-					});
-				});
-
-			new Setting(this.containerEl)
-				.setName("Hide the MathJax preview for block equations")
-				.setDesc("Hide Obsidian’s preview of block equations in Live Preview. The LaTeX stays in your note.")
-				.addToggle((cb) => {
-					cb.setValue(this.plugin.settings.hideMathJaxBlock);
-					cb.onChange(async (ev) => {
-						this.plugin.settings.hideMathJaxBlock = ev;
-						await this.plugin.saveSettings();
-						new Notice(
-							ev
-								? "Block MathJax previews hidden."
-								: "Block MathJax previews enabled."
-						);
-					});
-				});
-
-			new Setting(this.containerEl)
-				.setName("Show the menu button for block equations")
-				.addToggle((cb) => {
-					cb.setValue(this.plugin.settings.blockMenuIcon);
-					cb.onChange(async (ev) => {
-						this.plugin.settings.blockMenuIcon = ev;
-						await this.plugin.saveSettings();
-						new Notice(ev ? "Block menu button shown." : "Block menu button hidden.");
-					});
-				});
-
-			new Setting(this.containerEl)
-				.setName("Show the keyboard button for block equations")
-				.setDesc("Show a button that opens the MathLive keyboard.")
-				.addToggle((cb) => {
-					cb.setValue(this.plugin.settings.blockKeyboardIcon);
-					cb.onChange(async (ev) => {
-						this.plugin.settings.blockKeyboardIcon = ev;
-						await this.plugin.saveSettings();
-						new Notice(ev ? "Block keyboard button shown." : "Block keyboard button hidden.");
-					});
-				});
-
-			new Setting(this.containerEl).setName("Inline equations").setHeading();
-
-			new Setting(this.containerEl)
-				.setName("Show MathLive for inline equations")
-				.setDesc("Show an editable field next to each inline equation ($…$).")
-				.addToggle((cb) => {
-					cb.setValue(this.plugin.settings.inlineDisplay);
-					cb.onChange(async (ev) => {
-						this.plugin.settings.inlineDisplay = ev;
-						await this.plugin.saveSettings();
-						new Notice(ev ? "Inline fields enabled." : "Inline fields disabled.");
-					});
-				});
-
-			new Setting(this.containerEl)
-				.setName("Inline field position")
-				.setDesc("Place the field to the left or right of the equation. Right-side placement is experimental.")
-				.addDropdown((dropdown) => {
-					dropdown
-						.addOption("left", "Left")
-						.addOption("right", "Right")
-						.setValue(this.plugin.settings.inlineWidgetPosition)
-						.onChange(async (value) => {
-							if (value !== "left" && value !== "right") return;
-							this.plugin.settings.inlineWidgetPosition = value;
-							await this.plugin.saveSettings();
-						});
-				});
-
-			new Setting(this.containerEl)
-				.setName("Hide the MathJax preview for inline equations")
-				.setDesc("Hide Obsidian’s preview of inline equations in Live Preview. The LaTeX stays in your note.")
-				.addToggle((cb) => {
-					cb.setValue(this.plugin.settings.hideMathJaxInline);
-					cb.onChange(async (ev) => {
-						this.plugin.settings.hideMathJaxInline = ev;
-						await this.plugin.saveSettings();
-						new Notice(
-							ev
-								? "Inline MathJax previews hidden."
-								: "Inline MathJax previews enabled."
-						);
-					});
-				});
-
-			new Setting(this.containerEl)
-				.setName("Show the menu button for inline equations")
-				.addToggle((cb) => {
-					cb.setValue(this.plugin.settings.inlineMenuIcon);
-					cb.onChange(async (ev) => {
-						this.plugin.settings.inlineMenuIcon = ev;
-						await this.plugin.saveSettings();
-						new Notice(ev ? "Inline menu button shown." : "Inline menu button hidden.");
-					});
-				});
-
-			new Setting(this.containerEl)
-				.setName("Show the keyboard button for inline equations")
-				.setDesc("Show a button that opens the MathLive keyboard.")
-				.addToggle((cb) => {
-					cb.setValue(this.plugin.settings.inlineKeyboardIcon);
-					cb.onChange(async (ev) => {
-						this.plugin.settings.inlineKeyboardIcon = ev;
-						await this.plugin.saveSettings();
-						new Notice(ev ? "Inline keyboard button shown." : "Inline keyboard button hidden.");
-					});
-				});
+			this.equationSettings("block");
+			this.equationSettings("inline");
 
 			const customization = this.containerEl.createDiv({ cls: "mathlive-customization" });
 			const refreshPreview = createSettingsPreview(customization, this.plugin);

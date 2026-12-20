@@ -9,7 +9,7 @@ edit them with the plugin turned off.
 ## Edit your first equation
 
 1. Open a note in editing mode and type `$$x^2 + y^2 = z^2$$` on its own line.
-2. Click the MathLive field below the equation and edit the expression.
+2. In Live Preview, click the rendered equation and edit it in the MathLive field.
 3. Click outside the field to finish. To cancel your changes, press **Escape**
    while the field still has focus. If a menu is open, Escape closes it first.
    During LaTeX command entry or input method composition, MathLive or your
@@ -23,20 +23,29 @@ By default, the plugin updates the LaTeX in your note as you type. Turn off
 Open **Settings → MathLive in Editor Mode**. Block equations use double dollar
 signs (`$$…$$`). Inline equations use single dollar signs (`$…$`).
 
-| What you want to see | What to change |
+Choose **Display mode** separately for block and inline equations.
+
+| Mode | What appears in Live Preview |
 | --- | --- |
-| A MathLive field below each block equation | Leave **Show MathLive for block equations** on (the default). |
-| A MathLive field next to an inline equation | Turn on **Show MathLive for inline equations**. Choose **Left** or **Right** under **Inline field position**. |
-| Both the editable field and Obsidian’s preview | Enable MathLive for that equation type and leave its **Hide the MathJax preview** option off. |
-| Only the editable field in Live Preview | Enable MathLive for that equation type and turn on its **Hide the MathJax preview** option. |
-| Obsidian’s usual equation display | Turn off **Show MathLive fields**. |
+| Obsidian default | Obsidian’s built-in preview and Markdown editing |
+| On demand | A preview until you click it or move the cursor into its LaTeX |
+| Always visible | A preview and a MathLive field together |
+| MathLive only | A MathLive field with the native preview hidden |
 
-These settings stay in effect as you move between equations. Rendered callouts
-keep their own previews. Hiding a preview leaves the LaTeX in your note intact.
+New installations start with **On demand** for both types. Existing installations
+keep their previous choices. If both the field and preview were disabled,
+**Both hidden (legacy)** appears until you choose another mode.
 
-To switch all MathLive fields on or off without opening settings, run
-**Toggle MathLive fields** from the command palette. Use **Set hotkey** to
-assign a keyboard shortcut.
+In **On demand**, click the formula to edit visually. Use the `</>` button
+to select the LaTeX and show MathLive without moving focus away from the
+source. Click outside to dismiss the temporary field. Always-visible fields
+stay in place. Rendered callouts keep their own previews and do not support
+click-to-edit.
+
+**Enable MathLive** and the **Toggle MathLive fields** command switch the
+plugin on or off without changing either preference. **Toggle on-demand
+editing** switches each enabled type between on-demand and persistent
+editing. Use **Set hotkey** to bind the global switch.
 
 ## Navigation and touch input
 

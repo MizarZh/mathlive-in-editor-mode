@@ -8,6 +8,8 @@
 
 ### Fixed
 
+- Keep the menu button visible on editable block equations when enabled, even if MathLive hides it during rendering.
+
 - Fixed lost input after cancelling an edit with Escape and replacing the equation using Select All or Ctrl+A. Open menus, LaTeX commands and active input methods now handle Escape first.
 
 ### Changed

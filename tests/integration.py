@@ -302,6 +302,16 @@ def verify_display_settings(cdp):
             const plugin = app.plugins.plugins["mathlive-in-editor-mode"];
             const editor = app.workspace.getLeavesOfType("markdown")[0].view.editor;
             const results = [];
+            // MathLive hides its own menu when a theme disables text selection.
+            const block = editor.cm.contentDOM.querySelectorAll("math-field")[1];
+            block.style.userSelect = "none";
+            block.focus();
+            await new Promise(resolve => setTimeout(resolve, 200));
+            block.blur();
+            await new Promise(resolve => setTimeout(resolve, 200));
+            if (!block.shadowRoot.querySelector('[part~="menu-toggle"]')?.getBoundingClientRect().width) {
+                throw new Error("Enabled block menu is hidden");
+            }
             for (const change of [
                 {blockMenuIcon: false}, {blockMenuIcon: true}, {display: false},
                 {display: true, inlineDisplay: false}, {inlineDisplay: true, blockDisplay: false},
@@ -311,15 +321,18 @@ def verify_display_settings(cdp):
                 await plugin.saveSettings();
                 await new Promise(resolve => setTimeout(resolve, 100));
                 const fields = [...editor.cm.contentDOM.querySelectorAll("math-field")];
-                results.push(fields.map(m => [m.value, m.classList.contains("hide-menu")]));
+                results.push(fields.map(m => {
+                    const menu = m.shadowRoot.querySelector('[part~="menu-toggle"]');
+                    return [m.value, !!menu?.getBoundingClientRect().width];
+                }));
             }
             return results;
         })()
     """)
-    inline = ["a+b", True]
-    block = ["ssss", False]
+    inline = ["a+b", False]
+    block = ["ssss", True]
     check_equal("Live display settings", result, [
-        [inline, ["ssss", True]], [inline, block], [], [block], [inline], [inline, block]
+        [inline, ["ssss", False]], [inline, block], [], [block], [inline], [inline, block]
     ])
 
 

@@ -152,6 +152,13 @@ math-field.hide-keyboard::part(virtual-keyboard-toggle) {
 	display: none;
 }
 
+/* MathLive may hide the menu during layout or when text selection is disabled.
+   Honor the note's block menu setting independently of the keyboard button. */
+.obsidian-mathlive-codemirror-wrapper:not(.inline)
+	> math-field:not(.hide-menu, [readonly], [disabled])::part(menu-toggle) {
+	display: flex;
+}
+
 math-field.hide-menu::part(menu-toggle) {
 	display: none;
 }

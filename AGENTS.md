@@ -88,6 +88,18 @@ Do not require a pull request for normal maintainer work.
   only when requested. Get explicit authorization before merging, pushing,
   publishing, or changing an existing tag or release.
 
+## Local development vault
+
+Keep the Git checkout outside the vault. Set `OBSIDIAN_PLUGIN_DIR` in the
+ignored `.env.local` to the absolute path of the existing runtime directory
+under the vault's `.obsidian/plugins`. Its name and manifest ID must match this
+plugin. Use Node 22 and the pinned pnpm. `pnpm build` only builds locally.
+`pnpm run deploy` builds and copies the manifest, stylesheet and bundle,
+in that order. The development watcher syncs successful builds automatically
+when configured. Restart the watcher after configuring the target.
+Keep `data.json` in the vault and preserve the `.hotreload` marker.
+Never copy dependencies, Git metadata or the entire checkout into the vault.
+
 ## Development
 
 - Install dependencies with `pnpm install --frozen-lockfile`.

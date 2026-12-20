@@ -4,6 +4,7 @@
 	"description": "MathLive input in editor mode",
 	"main": "main.js",
 	"scripts": {
+		"deploy": "pnpm build && node scripts/local-deploy.mjs",
 		"dev": "node esbuild.config.mjs",
 		"build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
 		"lint": "eslint .",

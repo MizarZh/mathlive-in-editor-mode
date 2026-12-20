@@ -22,3 +22,6 @@ data.json
 .DS_Store
 
 design.md
+
+# Local Obsidian development vault
+/.env.local

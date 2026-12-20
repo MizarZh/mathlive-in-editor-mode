@@ -1,0 +1,21 @@
+# Changelog
+
+## Unreleased
+
+## 0.4.4
+
+### Fixed
+
+- Fixed cases where editing equations in split panes could duplicate note content, overwrite nearby text, or lose focus after the first character ([#9](https://github.com/MizarZh/mathlive-in-editor-mode/issues/9)).
+- Fixed stale previews for ordinary block equations and inconsistent field placement at the end of a note.
+- Pressing Escape now restores the equation as it was when editing began.
+
+### Improved
+
+- Reduced the work needed to update MathLive fields in large notes.
+- Added a collapse button to the MathLive keyboard toolbar and improved touch input and menu dismissal.
+- Clarified settings and added examples for macros, shortcuts, and keybindings.
+
+### Known issues
+
+- Clearing an equation in a callout before retyping can lose input. Select the expression and type over it directly.

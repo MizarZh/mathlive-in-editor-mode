@@ -1,6 +1,8 @@
-# Repository Overview
+# MathLive in Editor Mode · Contributor guide
 
 This repository contains **MathLive in Editor Mode**, an Obsidian plugin that adds interactive [MathLive](https://github.com/arnog/mathlive) math fields to Obsidian's Markdown editor. It lets users edit the LaTeX inside inline (`$...$`) and block (`$$...$$`) equations through a visual math editor while keeping the Markdown source as the canonical document content.
+
+Leave a reproducible example of the behavior you changed. The [issue #9 replay](tests/issue-9.md) shows why checking the saved note matters even when the equation looks right on screen.
 
 ## Main Features
 
@@ -19,6 +21,21 @@ This repository contains **MathLive in Editor Mode**, an Obsidian plugin that ad
 
 ## Architecture
 
+Obsidian owns the note and its MathJax preview. CodeMirror tracks the document, selection, and positions of the editable fields. MathLive handles input inside each field. Both the preview and the field read from the same Markdown document.
+
+```text
+Markdown note ──► CodeMirror document ──► Obsidian Live Preview (MathJax)
+                       │      ▲
+              syntax tree     │ transaction replacing the LaTeX
+                       ▼      │
+                 decorations  │
+                       │      │
+                       ▼      │
+                 MathLive ────┘
+```
+
+### Editor and plugin lifecycle
+
 - `src/main.ts`: plugin lifecycle, settings persistence, command registration, custom element registration, editor extension setup, and MathJax visibility classes.
 - `src/mathlive-plugin.ts`: CodeMirror StateField composition and decoration rebuild policy.
 - `src/editor-math-navigation.ts`: CodeMirror arrow-key entry into MathLive, including folded and wrapped block handling.
@@ -31,6 +48,9 @@ This repository contains **MathLive in Editor Mode**, an Obsidian plugin that ad
 - `src/touch-keyboard-controller.ts`: Android backslash handling and touch/system/MathLive keyboard behavior.
 - `src/math-boundaries.ts`: shared inline and block formula navigation and decoration positions.
 - `src/keyboard-collapse-manager.ts`: virtual-keyboard toolbar collapse-action injection, bounded retries, observation, and disposal.
+
+### Settings, assets, and build
+
 - `src/settings-model.ts`: settings schema, defaults, JSON5 parsing, validation, and parsed runtime cache types.
 - `src/setting.ts`: Obsidian settings UI, field-level validation display, and debounced save triggers.
 - `src/utils.ts`: JSON5 macro conversion to LaTeX `\newcommand` declarations.
@@ -38,20 +58,18 @@ This repository contains **MathLive in Editor Mode**, an Obsidian plugin that ad
 - `manifest.json` and `versions.json`: Obsidian plugin metadata and compatibility data.
 - `esbuild.config.mjs`: TypeScript bundling into `main.js`; Obsidian, Electron, CodeMirror, and Node built-ins remain external.
 
-## Data Flow
+## How edits reach the note
 
-1. The plugin loads persisted settings and registers the `math-field` custom element.
-2. The CodeMirror extension traverses Obsidian's parsed syntax tree on editor state updates.
-3. For each complete math node, it extracts the source range and creates a `MathLiveWidget` decoration.
-4. The widget initializes a MathLive field with the current LaTeX and configured behavior.
-5. User input dispatches a CodeMirror transaction that replaces only the equation content between delimiters.
-6. Later editor transactions rebuild or update decorations so MathLive and Markdown remain synchronized.
+- **Typing in Markdown.** The editor extension checks the new syntax tree. It can reuse an unchanged prefix of fields before the first edit. A closing `$$` at the end of a line needs special care because adding text after it can change the field’s placement.
+- **Typing in MathLive.** The input handler checks the current widget’s source range, delimiters, and previous LaTeX against the document. It replaces only the text between the delimiters. The annotated transaction maps the existing decorations and updates affected source ranges so the focused field can stay mounted.
+- **Reusing a field.** CodeMirror can keep a DOM element when it replaces the widget that owns it. Event handlers look up the current owner through `fieldOwners`. Capturing the original widget can send an edit to the wrong equation.
+- **Changing settings.** Saving settings refreshes the registered editor views. Disabled fields are omitted. Hiding a MathJax preview is a separate CSS change. A new `parsedSettings` object tells reused fields to reapply their settings.
 
 ## Settings
 
 Default behavior enables MathLive globally and for block equations, disables inline MathLive, places inline widgets on the left, keeps original MathJax visible, updates source immediately, opens the MathLive keyboard after touch focus only, and enables arrow-key navigation. Mouse and keyboard focus never open a virtual keyboard automatically. Menu and manual MathLive keyboard icons are configurable separately for block and inline fields. Right-side inline placement enables the experimental private CodeMirror focus-preservation path.
 
-Macro, shortcut, and keybinding settings are parsed with JSON5. Invalid values produce an Obsidian notice and are logged to the console. MathLive macros do not automatically affect Obsidian's MathJax renderer; users can copy generated `\newcommand` declarations when MathJax also needs them.
+Macro, shortcut, and keybinding settings are parsed with JSON5. The settings tab shows validation errors beside the affected field. MathLive macros do not automatically affect Obsidian's MathJax renderer; users can copy generated `\newcommand` declarations when MathJax also needs them.
 
 ## Development
 
@@ -77,7 +95,7 @@ The build entry point is `src/main.ts`, and output is written to `main.js`. Run 
 
 Only classify a member as non-public here when it is absent from the corresponding public API declarations. HTML structure, CSS selectors, DOM queries/mutations, and shadow-DOM access may be fragile, but are not non-public methods under this definition.
 
-- For right-side inline widgets and block widgets in quoted lines (including callouts), `src/mathlive-input-sync.ts` mutates private CodeMirror property `EditorView.inputState.composing` for the MathLive focus lifetime and around source transactions. Block coverage prevents an enclosing rendered replacement, including a callout, from disconnecting the focused field. Public CodeMirror only exposes read-only `EditorView.composing`. Keep feature detection, preserve both prior numeric values, restore on blur and in transaction `finally`, and never leave CodeMirror in composing state.
+- For right-side inline widgets and block widgets in quoted lines (including callouts), `src/mathlive-input-sync.ts` mutates private CodeMirror property `EditorView.inputState.composing` for the MathLive focus lifetime and around source transactions. This helps keep the field mounted when Obsidian renders a callout. Clearing a callout equation before retyping can still cause focus loss. See the [known regression](tests/issue-9.md). Public CodeMirror only exposes read-only `EditorView.composing`. Keep feature detection, preserve both prior numeric values, restore on blur and in transaction `finally`, and never leave CodeMirror in composing state.
 - `src/setting.ts` uses Obsidian settings internals `app.setting`, `openTabById()`, `activeTab`, `activeTab.headerComponent.components`, and `activeTab.updateHotkeyVisibility()`. None are in the official Obsidian API. Keep failures isolated to the Set hotkey convenience action.
 
 No non-public MathLive method is currently used. `window.mathVirtualKeyboard`, Mathfield APIs, Obsidian `renderMath()`/`finishRenderMath()`, and Obsidian's declared global DOM/string helpers are public for this classification. The commented `app.emulateMobile()` example is not runtime usage.

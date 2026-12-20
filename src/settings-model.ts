@@ -24,6 +24,8 @@ export interface Global {
 
 export interface MathLiveEditorModePluginSettings {
 	display: boolean;
+	blockOnDemand: boolean;
+	inlineOnDemand: boolean;
 	blockDisplay: boolean;
 	hideMathJaxBlock: boolean;
 	blockMenuIcon: boolean;
@@ -44,6 +46,8 @@ export interface MathLiveEditorModePluginSettings {
 
 export const DEFAULT_SETTINGS: MathLiveEditorModePluginSettings = {
 	display: true,
+	blockOnDemand: false,
+	inlineOnDemand: false,
 	blockDisplay: true,
 	hideMathJaxBlock: false,
 	blockMenuIcon: true,

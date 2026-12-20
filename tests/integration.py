@@ -1,0 +1,348 @@
+"""Replay the issue #9 split-pane edit and undo in a disposable Obsidian vault."""
+
+import argparse
+from contextlib import contextmanager
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from urllib.request import ProxyHandler, build_opener
+
+import websocket
+
+
+PLUGIN_ROOT = Path(__file__).resolve().parents[1]
+NOTE = "test.md"
+PREFIX = "![[sample.svg]]\nא $a+b$\ntrying to replicate the bug:\n"
+INITIAL = PREFIX + r"$$\left|a\right|+\left|b\right|\le\sqrt2$$"
+BODY_EDIT = "\ncursor goes out after 1 letter"
+EXPECTED = PREFIX + "$$ssss$$" + BODY_EDIT * 2
+
+
+def write_json(path, data):
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+
+def create_vault(root, asar):
+    vault = root / "vault"
+    profile = root / "config" / "obsidian"
+    profile.mkdir(parents=True)
+    vault_id = "abcd1234abcd1234"
+    write_json(profile / "obsidian.json", {
+        "vaults": {vault_id: {"path": str(vault), "open": True, "ts": int(time.time() * 1000)}},
+    })
+    write_json(profile / f"{vault_id}.json", {"x": 0, "y": 0, "width": 1200, "height": 800})
+    if asar:
+        shutil.copyfile(asar, profile / asar.name)
+
+    obsidian = vault / ".obsidian"
+    manifest = json.loads((PLUGIN_ROOT / "manifest.json").read_text(encoding="utf-8"))
+    plugin_id = manifest["id"]
+    plugin = obsidian / "plugins" / plugin_id
+    plugin.mkdir(parents=True)
+    for filename in ("main.js", "manifest.json", "styles.css"):
+        shutil.copyfile(PLUGIN_ROOT / filename, plugin / filename)
+    shutil.copytree(PLUGIN_ROOT / "fonts", plugin / "fonts")
+    write_json(plugin / "data.json", {
+        "display": True,
+        "blockDisplay": True,
+        "inlineDisplay": True,
+        "inlineMenuIcon": False,
+        "inlineWidgetPosition": "right",
+        "hideMathJaxBlock": False,
+        "hideMathJaxInline": False,
+        "immediateUpdate": True,
+    })
+    write_json(obsidian / "community-plugins.json", [plugin_id])
+    tabs = [
+        {"id": f"tab{index}", "type": "tabs", "children": [{
+            "id": f"editor{index}",
+            "type": "leaf",
+            "state": {"type": "markdown", "state": {"file": NOTE, "mode": "source", "source": False}},
+        }]}
+        for index in (1, 2)
+    ]
+    write_json(obsidian / "workspace.json", {
+        "main": {"id": "main", "type": "split", "direction": "vertical", "children": tabs},
+        "active": "editor2",
+    })
+    (vault / NOTE).write_text(INITIAL, encoding="utf-8")
+    (vault / "sample.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="80">'
+        '<rect width="320" height="80" fill="blue"/></svg>', encoding="utf-8",
+    )
+    return vault, profile
+
+
+@contextmanager
+def launch_obsidian(executable, root, profile):
+    temp = root / "tmp"
+    temp.mkdir()
+    env = os.environ | {
+        "APPIMAGE_EXTRACT_AND_RUN": "1",
+        "XDG_CONFIG_HOME": str(profile.parent),
+        "XDG_DATA_HOME": str(root / "data"),
+        "XDG_CACHE_HOME": str(root / "cache"),
+        "TMPDIR": str(temp),
+    }
+    command = [
+        "xvfb-run", "-a", "-s", "-screen 0 1280x900x24",
+        str(executable), "--disable-gpu", "--disable-breakpad",
+        "--ozone-platform=x11",
+        "--remote-debugging-address=127.0.0.1", "--remote-debugging-port=0",
+        f"--user-data-dir={profile}",
+    ]
+    with (root / "obsidian.log").open("w+", encoding="utf-8") as log:
+        process = subprocess.Popen(
+            command, env=env, cwd=root, start_new_session=True,
+            stdout=log, stderr=subprocess.STDOUT,
+        )
+        try:
+            yield process
+        except Exception:
+            log.seek(0)
+            lines = [line for line in log.read().splitlines() if "/appimage_extracted_" not in line]
+            print("\n".join(lines[-20:]), file=sys.stderr)
+            raise
+        finally:
+            try:
+                os.killpg(process.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                os.killpg(process.pid, signal.SIGKILL)
+                process.wait()
+            # The launcher can exit before its Chromium children finish shutting down.
+            time.sleep(0.2)
+
+
+def wait_until(description, predicate, timeout=15):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        result = predicate()
+        if result:
+            return result
+        time.sleep(0.1)
+    raise RuntimeError(f"Timed out waiting for {description}")
+
+
+class CDP:
+    def __init__(self, connection):
+        self.connection = connection
+        self.request_id = 0
+
+    def call(self, method, **params):
+        self.request_id += 1
+        self.connection.send(json.dumps({"id": self.request_id, "method": method, "params": params}))
+        while True:
+            response = json.loads(self.connection.recv())
+            if response.get("id") == self.request_id:
+                if "error" in response:
+                    raise RuntimeError(f"{method}: {response['error']}")
+                return response["result"]
+
+    def js(self, expression):
+        response = self.call("Runtime.evaluate", expression=expression, returnByValue=True, awaitPromise=True)
+        if "exceptionDetails" in response:
+            raise RuntimeError(response["result"].get("description", response["exceptionDetails"]))
+        return response["result"].get("value")
+
+    def click(self, x, y):
+        for event in ("mousePressed", "mouseReleased"):
+            self.call("Input.dispatchMouseEvent", type=event, x=x, y=y, button="left", clickCount=1)
+
+    def key(self, key, code, number, text="", modifiers=0):
+        for event in ("keyDown", "keyUp"):
+            self.call(
+                "Input.dispatchKeyEvent", type=event, key=key, code=code,
+                windowsVirtualKeyCode=number, text=text if event == "keyDown" else "",
+                modifiers=modifiers,
+            )
+
+
+@contextmanager
+def connect(profile, process, vault):
+    opener = build_opener(ProxyHandler({}))
+    port_file = profile / "DevToolsActivePort"
+
+    def page_url():
+        if process.poll() is not None:
+            raise RuntimeError(f"Obsidian exited with status {process.returncode}")
+        if not port_file.exists():
+            return None
+        port = port_file.read_text().splitlines()[0]
+        with opener.open(f"http://127.0.0.1:{int(port)}/json/list", timeout=2) as response:
+            targets = json.load(response)
+        return next((
+            target["webSocketDebuggerUrl"] for target in targets
+            if target["type"] == "page" and target["url"].startswith("app://obsidian.md/")
+        ), None)
+
+    url = wait_until("Obsidian DevTools target", page_url, timeout=75)
+    connection = websocket.create_connection(url, suppress_origin=True, timeout=15)
+    try:
+        cdp = CDP(connection)
+        verify_vault(cdp, vault)
+        yield cdp
+    finally:
+        connection.close()
+
+
+def verify_vault(cdp, vault):
+    base = wait_until("Obsidian vault", lambda: cdp.js("globalThis.app?.vault?.adapter?.basePath"))
+    if Path(base).resolve() != vault:
+        raise RuntimeError(f"Obsidian opened {base!r} instead of the disposable vault {str(vault)!r}")
+    wait_until("two Live Preview panes", lambda: cdp.js(f"""
+        (() => {{
+            const leaves = globalThis.app?.workspace?.getLeavesOfType("markdown");
+            return leaves?.length === 2 && leaves.every(({{view}}) => view.file?.path === {json.dumps(NOTE)} && view.editor?.cm?.contentDOM);
+        }})()
+    """))
+
+
+def check_equal(label, actual, expected):
+    if actual != expected:
+        raise AssertionError(f"{label}\nExpected: {expected!r}\nActual:   {actual!r}")
+
+
+def verify_document(cdp, vault, stage):
+    check_equal(f"{stage} file", (vault / NOTE).read_text(encoding="utf-8"), EXPECTED)
+    check_equal(
+        f"{stage} editors",
+        cdp.js('app.workspace.getLeavesOfType("markdown").map(leaf => leaf.view.editor.getValue())'),
+        [EXPECTED, EXPECTED],
+    )
+
+
+def enable_plugin(cdp):
+    # The caller has verified this is the disposable vault with only the fixture plugin installed.
+    wait_until("the fixture plugin or first-run trust prompt", lambda: cdp.js("""
+        app.plugins?.isEnabled() || [...document.querySelectorAll(".modal button")].some(
+            button => button.textContent.trim() === "Trust author and enable plugins"
+        )
+    """))
+    cdp.js("""
+        [...document.querySelectorAll(".modal button")].find(
+            button => button.textContent.trim() === "Trust author and enable plugins"
+        )?.click()
+    """)
+    wait_until("MathLive registration", lambda: cdp.js('!!customElements.get("math-field")'))
+
+
+def replay(cdp, vault):
+    cdp.call("Page.bringToFront")
+    enable_plugin(cdp)
+    cdp.js("""
+        app.workspace.leftSplit.collapse();
+        void (window.paneEditors = app.workspace.getLeavesOfType("markdown").map(leaf => leaf.view.editor));
+    """)
+    for round_number, pane in enumerate((1, 0, 1), start=1):
+        cdp.js(f"""
+            window.replayEditor = paneEditors[{pane}];
+            replayEditor.focus();
+            replayEditor.setCursor(2, 0);
+        """)
+        time.sleep(0.35)
+        x, y = wait_until(f"block MathLive field in pane {pane + 1}", lambda: cdp.js("""
+            (() => {
+                const field = replayEditor.cm.contentDOM.querySelectorAll("math-field")[1];
+                if (!field?.getBoundingClientRect().width) return null;
+                window.replayField = field;
+                const rect = field.getBoundingClientRect();
+                return [rect.x + 22, rect.y + rect.height / 2];
+            })()
+        """))
+        cdp.click(x, y)
+        time.sleep(0.3)
+        check_equal(f"Round {round_number} formula focus after click", cdp.js(
+            'replayField.executeCommand("selectAll"); document.activeElement === replayField'
+        ), True)
+        cdp.key("Backspace", "Backspace", 8)
+        for _ in range(4):
+            time.sleep(0.13)
+            cdp.key("s", "KeyS", 83, text="s")
+        time.sleep(0.13)
+        check_equal(f"Round {round_number} field after typing", cdp.js("""
+            [replayField.isConnected, document.activeElement === replayField, replayField.value]
+        """), [True, True, "ssss"])
+
+        cdp.js("""
+            (() => {
+                replayEditor.focus();
+                const last = replayEditor.lastLine();
+                replayEditor.setCursor(last, replayEditor.getLine(last).length);
+            })()
+        """)
+        cdp.key("Enter", "Enter", 13, text="\r")
+        cdp.call("Input.insertText", text=BODY_EDIT[1:])
+        time.sleep(0.4)
+        if round_number == 2:
+            cdp.key("z", "KeyZ", 90, modifiers=2)
+        time.sleep(0.4)
+        print(f"Round {round_number}: pane {pane + 1} kept MathLive focused while typing ssss", flush=True)
+
+    time.sleep(2.5)
+    verify_document(cdp, vault, "Before reload")
+    cdp.call("Page.reload")
+    time.sleep(2.5)
+    verify_vault(cdp, vault)
+    verify_document(cdp, vault, "After reload")
+
+
+def verify_display_settings(cdp):
+    result = cdp.js("""
+        (async () => {
+            const plugin = app.plugins.plugins["mathlive-in-editor-mode"];
+            const editor = app.workspace.getLeavesOfType("markdown")[0].view.editor;
+            const results = [];
+            for (const change of [
+                {blockMenuIcon: false}, {blockMenuIcon: true}, {display: false},
+                {display: true, inlineDisplay: false}, {inlineDisplay: true, blockDisplay: false},
+                {blockDisplay: true}
+            ]) {
+                Object.assign(plugin.settings, change);
+                await plugin.saveSettings();
+                await new Promise(resolve => setTimeout(resolve, 100));
+                const fields = [...editor.cm.contentDOM.querySelectorAll("math-field")];
+                results.push(fields.map(m => [m.value, m.classList.contains("hide-menu")]));
+            }
+            return results;
+        })()
+    """)
+    inline = ["a+b", True]
+    block = ["ssss", False]
+    check_equal("Live display settings", result, [
+        [inline, ["ssss", True]], [inline, block], [], [block], [inline], [inline, block]
+    ])
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--obsidian", type=Path, required=True, help="Linux Obsidian AppImage path")
+    parser.add_argument("--asar", type=Path, help="Optional local Obsidian update archive (obsidian-VERSION.asar)")
+    args = parser.parse_args()
+    if not (PLUGIN_ROOT / "main.js").is_file():
+        parser.error("Build the plugin with pnpm build first")
+    if args.asar and (not args.asar.is_file() or not args.asar.match("obsidian-*.asar")):
+        parser.error("--asar must be an existing obsidian-VERSION.asar update archive")
+    with tempfile.TemporaryDirectory(prefix="mathlive-integration-") as directory:
+        root = Path(directory).resolve()
+        vault, profile = create_vault(root, args.asar)
+        with launch_obsidian(args.obsidian.resolve(), root, profile) as process:
+            with connect(profile, process, vault) as cdp:
+                print(f"Disposable Obsidian vault {vault}", flush=True)
+                replay(cdp, vault)
+                verify_display_settings(cdp)
+                verify_document(cdp, vault, "After display changes")
+    print("PASS: Both split panes and the Markdown file match before and after reload.")
+
+
+if __name__ == "__main__":
+    main()

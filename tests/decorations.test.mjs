@@ -1,0 +1,117 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import test from "node:test";
+import { buildSync } from "esbuild";
+
+// Use real CodeMirror transactions and decorations. Only the host parser's
+// token stream and Obsidian's DOM rendering API are replaced in Node.
+const { outputFiles } = buildSync({
+	stdin: {
+		contents: `
+			export * from "./src/mathlive-plugin";
+			export * from "./src/mathlive-input-sync";
+			export * from "./src/editor-refresh";
+		`,
+		resolveDir: process.cwd(),
+	},
+	write: false, bundle: true, packages: "external", format: "cjs",
+});
+const require = createRequire(import.meta.url);
+const { EditorState } = require("@codemirror/state");
+const trees = new WeakMap();
+function syntaxTree(state) {
+	if (!trees.has(state)) {
+		const tokens = [{ name: "Document", from: 0 }];
+		for (const match of state.doc.toString().matchAll(/([$]{1,2})([^$\n]*)\1/g)) {
+			const delimiter = match[1];
+			tokens.push(
+				{ name: "formatting-math-begin" + (delimiter === "$$" ? "_math-block" : ""), from: match.index },
+				{ name: "formatting-math-end", from: match.index + match[0].length - delimiter.length },
+			);
+		}
+		trees.set(state, { cursor() {
+			let i = 0;
+			return { ...tokens[0], next() {
+				if (++i === tokens.length) return false;
+				Object.assign(this, tokens[i]);
+				return true;
+			} };
+		} });
+	}
+	return trees.get(state);
+}
+const mod = {};
+new Function("module", "require", outputFiles[0].text)(mod, name => {
+	if (name === "obsidian") return {};
+	if (name === "@codemirror/language") return { syntaxTree };
+	return require(name);
+});
+const { mathliveListFieldWrapper, mathLiveInputTransaction, mathLiveSettingsChanged } = mod.exports;
+
+function fixture(doc, overrides = {}) {
+	const settings = { display: true, inlineDisplay: true, blockDisplay: true,
+		inlineWidgetPosition: "left", ...overrides };
+	const extensions = mathliveListFieldWrapper(settings, {});
+	let state = EditorState.create({ doc, extensions });
+	const snapshot = s => {
+		const rows = [];
+		for (const it = s.field(extensions[0]).iter(); it.value; it.next()) {
+			const { widget, side } = it.value.spec;
+			rows.push([it.from, side, widget.config.from, widget.config.to,
+				s.sliceDoc(widget.config.from, widget.config.to)]);
+		}
+		return rows;
+	};
+	return {
+		settings,
+		get set() { return state.field(extensions[0]); },
+		update(spec) {
+			state = state.update(spec).state;
+			const fresh = EditorState.create({ doc: state.doc, extensions });
+			assert.deepEqual(snapshot(state), snapshot(fresh));
+		},
+	};
+}
+
+test("large note reuses the whole decoration set for trailing prose", () => {
+	const f = fixture("$x$\n$$y$$\n".repeat(1000) + "end");
+	const original = f.set;
+	assert.equal(original.size, 2000);
+	f.update({ changes: { from: 10002, insert: "!" } });
+	assert.equal(f.set, original);
+});
+
+test("EOF, trailing text and newline choose the correct side", () => {
+	const f = fixture("$$x$$");
+	assert.equal(f.set.iter().value.spec.side, 10);
+	f.update({ changes: { from: 5, insert: " text" } });
+	assert.equal(f.set.iter().value.spec.side, -10);
+	f.update({ changes: { from: 5, to: 10, insert: "\n" } });
+	assert.equal(f.set.iter().value.spec.side, 10);
+});
+
+test("settings refresh discards hidden widgets and changes inline placement", () => {
+	const f = fixture("$x$\n$$y$$");
+	for (const [change, count] of [[{display:false},0], [{display:true,blockDisplay:false},1],
+		[{inlineWidgetPosition:"right"},1], [{inlineDisplay:false},0], [{blockDisplay:true},1]]) {
+		Object.assign(f.settings, change);
+		f.update({ effects: mathLiveSettingsChanged.of(undefined) });
+		assert.equal(f.set.size, count);
+	}
+});
+
+for (const inlineWidgetPosition of ["left", "right"]) {
+	test("edits preserve source ranges with " + inlineWidgetPosition + " inline placement", () => {
+		const f = fixture("start\n$x$\n$$y$$\n$z$", {inlineWidgetPosition});
+		f.update({ changes: { from: 1, insert: "!" } });
+		for (const index of [1, 0, 2]) {
+			const it = f.set.iter();
+			for (let i = 0; i < index; i++) it.next();
+			const { from, to } = it.value.spec.widget.config;
+			f.update({ changes: { from, to, insert: "abc" },
+				annotations: mathLiveInputTransaction.of(true) });
+		}
+		f.update({ changes: [{from: 0, insert: ">"}, {from: 9, insert: "q"}] });
+		f.update({ changes: {from: 0, to: 10} });
+	});
+}

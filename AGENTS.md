@@ -61,7 +61,7 @@ Macro, shortcut, and keybinding settings are parsed with JSON5. Invalid values p
 - Run linting: `pnpm lint`
 - Update version metadata and stage it: `pnpm version`
 
-The build entry point is `src/main.ts`, and output is written to `main.js`. There is currently no automated test suite in the repository; verification relies on type-checking, linting, building, and manual testing inside Obsidian.
+The build entry point is `src/main.ts`, and output is written to `main.js`. Run `pnpm test` for state tests. See `tests/README.md` for the CDP replay and performance benchmark. Build before running either against Obsidian.
 
 ## Implementation Notes
 

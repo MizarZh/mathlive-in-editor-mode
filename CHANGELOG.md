@@ -2,22 +2,21 @@
 
 ## Unreleased
 
-### Added
+### New layout options
 
-- Choose **Start** or **Center** for block equations in MathLive.
-- Try **Below** or **Floating** for on-demand inline equations. Both keep the field aligned with the formula on wrapped lines.
+- In **Inline equations → On demand → Field position**, try two experimental layouts. **Below** makes room under the formula, even when the paragraph wraps. **Floating** opens over the text and can move above the formula near the bottom of the pane. Neither adds a line break to your note.
+- In **Block equations → Alignment**, choose **Start** (the default) or **Center**. Centering keeps the keyboard and menu buttons on the right.
 
-### Improved
+### Smoother editing in long notes
 
-- In **Always visible** mode, load fields in batches after fast scrolling. Click the three dots to start editing right away.
-- Speed up scrolling by skipping MathLive rule updates when a new field already uses the default macros, shortcuts or keybindings.
-- In always-visible mode, edits in long notes skip scanning earlier equations when Obsidian reuses their syntax tree nodes.
-- On-demand editing now looks for equations near the selection and skips panel measurements when no inline editor is open.
+- In **Always visible** mode, Obsidian’s preview stays visible while you scroll quickly. New MathLive fields may briefly show three dots. Click the dots to edit immediately, or pause scrolling to let the fields load in small batches.
+- Moving the cursor in **On demand** mode and typing near the end of a long note now take less work. MathLive also skips redundant setup when you use the default macros, shortcuts and keybindings.
 
-### Fixed
+### Fixes
 
-- Restore custom macros, shortcuts and keybindings when an editor field reconnects.
-- Release off-screen MathLive fields when scrolling through long notes, even when Obsidian keeps the old preview line.
+- Short inline equations now use less space. Wide formulas and matrices fit within the editor pane and scroll horizontally when needed.
+- MathLive now releases off-screen fields that could accumulate as you scrolled through a long note.
+- Custom macros, inline shortcuts and keybindings now stay active when Obsidian reattaches an equation field.
 
 ## 0.5.0
 

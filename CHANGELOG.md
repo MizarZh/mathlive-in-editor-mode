@@ -9,6 +9,7 @@
 
 ### Improved
 
+- Speed up scrolling by skipping MathLive rule updates when a new field already uses the default macros, shortcuts or keybindings.
 - In always-visible mode, edits in long notes skip scanning earlier equations when Obsidian reuses their syntax tree nodes.
 - On-demand editing now looks for equations near the selection and skips panel measurements when no inline editor is open.
 

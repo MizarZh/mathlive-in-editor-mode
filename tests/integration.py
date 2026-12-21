@@ -1018,6 +1018,45 @@ def verify_field_reuse(cdp):
     print("PASS: Inline and block DOM reuse, focus, shifted ranges, both sync modes and cleanup.")
 
 
+def verify_rule_reset(cdp):
+    """Remove custom rules from existing note fields without remounting them."""
+    result = cdp.js(r"""
+        (async () => {
+            const p = app.plugins.plugins["mathlive-in-editor-mode"];
+            const e = app.workspace.getLeavesOfType("markdown")[0].view.editor;
+            const original = {...p.settings};
+            const settle = () => new Promise(resolve => setTimeout(resolve, 350));
+            const note = "Start\n$x$\n$$y$$\nEnd";
+            e.setValue(note);
+            e.setCursor(0, 0);
+            await settle();
+            const fields = [...e.cm.contentDOM.querySelectorAll("math-field")];
+            const sizes = fields.map(m => m.keybindings.length);
+            try {
+                Object.assign(p.settings, {
+                    macros: "{scrolltest:'q'}", inlineShortcuts: "{scrolltest:'y'}",
+                    keybindings: "[{key:'ctrl+alt+a',command:'selectAll'}]"
+                });
+                await p.saveSettings();
+                await settle();
+                const applied = fields.every((m, i) => m.isConnected && m.macros.scrolltest &&
+                    m.inlineShortcuts.scrolltest === "y" && m.keybindings.length === sizes[i] + 1);
+                Object.assign(p.settings, {macros:"", inlineShortcuts:"", keybindings:""});
+                await p.saveSettings();
+                await settle();
+                const restored = fields.every((m, i) => m.isConnected && !m.macros.scrolltest &&
+                    !m.inlineShortcuts.scrolltest && m.keybindings.length === sizes[i]);
+                return [fields.length, applied, restored, e.getValue() === note];
+            } finally {
+                Object.assign(p.settings, original);
+                await p.saveSettings();
+            }
+        })()
+    """)
+    check_equal("Custom rule reset", result, [2, True, True, True])
+    print("PASS: Applied and cleared custom rules on mounted inline and block fields.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--obsidian", type=Path, required=True, help="Linux Obsidian AppImage path")
@@ -1043,6 +1082,7 @@ def main():
                 verify_macro_sync(cdp)
                 verify_block_padding(cdp)
                 verify_field_reuse(cdp)
+                verify_rule_reset(cdp)
                 verify_settings_preview(cdp)
 
 

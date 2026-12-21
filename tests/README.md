@@ -312,3 +312,28 @@ the document. These counts cover tracked elements, not total renderer memory.
 
 The integration suite checks DOM identity after moving source offsets,
 keyboard focus, both writeback modes and final detachment for both equation types.
+
+## Default rule setup and scrolling (2026-12-21)
+
+[Production scroll samples and hashes](results/2026-12-21-scroll.jsonl).
+Linux Xvfb, GPU disabled, Obsidian 1.15.1, MathLive 0.111.4. Use the same
+single-pane 2,000-equation fixture as the retention test with no custom
+rules. In one disposable window, load 3b137ae, candidate, candidate, 3b137ae.
+For each load, discard one warmup trip, then record four trips of 96 animation
+frame callbacks each. Move scrollTop 120 px per frame to 5,760 px and back.
+Wait 500 ms, verify Markdown and collect garbage twice between trips.
+
+| Per build, 768 intervals | 3b137ae | Candidate |
+| --- | ---: | ---: |
+| Mean callback rate per second | 46.2 | 52.5 |
+| P95 callback interval (ms) | 59.4 | 43.6 |
+| Intervals over 33.33 ms | 137 | 125 |
+| Long tasks | 14 | 5 |
+| New math fields | 824 | 824 |
+| Detached fields after GC (peak) | 0 | 0 |
+
+Separate instrumented runs timed the deferred settings callback including
+keyboard setup. Over 416 new fields per build the mean fell from 1.697 to
+0.236 ms. MathLive's connected callback still averaged 3.83 ms on the
+candidate. These are synchronous timings. Results depend on the host and
+do not estimate physical display FPS or gains with all overrides active.

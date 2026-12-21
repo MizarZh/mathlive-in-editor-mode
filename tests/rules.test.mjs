@@ -5,7 +5,7 @@ import { buildSync } from "esbuild";
 
 const mod = {};
 const { outputFiles } = buildSync({
-	stdin: { contents: 'export * from "./src/utils"; export * from "./src/rule-model"; export * from "./src/settings-model";', resolveDir: process.cwd() },
+	stdin: { contents: 'export * from "./src/mathlive-settings-applier"; export * from "./src/utils"; export * from "./src/rule-model"; export * from "./src/settings-model";', resolveDir: process.cwd() },
 	write: false, bundle: true, packages: "external", format: "cjs",
 });
 new Function("module", "require", outputFiles[0].text)(mod, createRequire(import.meta.url));
@@ -71,4 +71,42 @@ test("sync and clipboard infer arguments and handle explicit macro objects", () 
 	assert.equal(macroDefinition("bundle", {package: {a:"b"}}), null);
 	assert.equal(macros2newcommands("{pair:'(#1,#2)',id:{args:1,def:'#1'},test:'q'}"),
 		"\\newcommand{\\pair}[2]{(#1,#2)}\n\\newcommand{\\id}[1]{#1}\n\\newcommand{\\test}{q}");
+});
+
+test("skip default setters on fresh fields and restore defaults on reused fields", () => {
+	const defaults = {
+		macros: { builtin: "x" },
+		inlineShortcuts: { pi: "\\pi" },
+		keybindings: [{ key: "left", command: "moveToPreviousChar" }],
+	};
+	const global = { baseMacros: {}, baseShortcuts: {}, baseKeybindings: [] };
+	const writes = [];
+	const field = new Proxy({ ...defaults, dataset: {} }, {
+		set(target, name, value) {
+			writes.push(name);
+			return Reflect.set(target, name, value);
+		},
+	});
+	function apply(rules) {
+		const settings = { ...DEFAULT_SETTINGS, ...rules };
+		global.parsedSettings = parseMathLiveSettings(settings);
+		mod.exports.applyMathLiveSettings(field, settings, global);
+	}
+	apply({});
+	apply({ macros: "{ }", inlineShortcuts: "{}", keybindings: "[]" });
+	assert.deepEqual(writes, []);
+	apply({ macros: "{demo:'y'}" });
+	assert.deepEqual(writes, ["macros"]);
+	const custom = { macros: "{demo:'y'}", inlineShortcuts: "{foo:'z'}",
+		keybindings: "[{key:'ctrl+alt+a', command:'selectAll'}]" };
+	apply(custom);
+	apply(custom);
+	assert.deepEqual(writes, Object.keys(defaults));
+	assert.equal(field.macros.demo, "y");
+	assert.equal(field.inlineShortcuts.foo, "z");
+	assert.equal(field.keybindings.length, 2);
+	apply({});
+	for (const key of Object.keys(defaults)) assert.deepEqual(field[key], defaults[key]);
+	apply({});
+	assert.equal(writes.length, 6);
 });

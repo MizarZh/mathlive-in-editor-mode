@@ -15,6 +15,7 @@
 
 ### Fixed
 
+- Restore custom macros, shortcuts and keybindings when an editor field reconnects.
 - Release off-screen MathLive fields when scrolling through long notes, even when Obsidian keeps the old preview line.
 
 ## 0.5.0

@@ -108,6 +108,20 @@ export class MathLiveWidget extends WidgetType {
 			setupKeyboardCollapseButton(mfe);
 		}, 0);
 
+		// Reconnected fields may keep the DOM dataset but lose MathLive's
+		// non-attribute options. Only restore rules after a real unmount.
+		let disconnected = false;
+		const onUnmount = () => { disconnected = true; };
+		const onMount = () => {
+			if (!disconnected || !mfe.isConnected || !fieldOwners.has(mfe)) return;
+			disconnected = false;
+			delete mfe.dataset.macros;
+			delete mfe.dataset.shortcuts;
+			delete mfe.dataset.keybindings;
+			applyMathLiveSettings(mfe, this.settings, this.global);
+		};
+		mfe.addEventListener("unmount", onUnmount);
+		mfe.addEventListener("mount", onMount);
 		this.style(mfe, div);
 		setupMathLiveInputSync({
 			mfe,
@@ -217,6 +231,8 @@ export class MathLiveWidget extends WidgetType {
 		wrapperCleanups.set(div, () => {
 			if (initializationTimeout !== null) window.clearTimeout(initializationTimeout);
 			div.removeEventListener("keydown", onKeyDown, true);
+			mfe.removeEventListener("unmount", onUnmount);
+			mfe.removeEventListener("mount", onMount);
 		});
 
 		return div;

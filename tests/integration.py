@@ -1039,22 +1039,32 @@ def verify_rule_reset(cdp):
                 });
                 await p.saveSettings();
                 await settle();
-                const applied = fields.every((m, i) => m.isConnected && m.macros.scrolltest &&
+                const hasRules = () => fields.every((m, i) => m.isConnected && m.macros.scrolltest &&
                     m.inlineShortcuts.scrolltest === "y" && m.keybindings.length === sizes[i] + 1);
+                const applied = hasRules();
+                // Reattaching a custom element retains its dataset, but MathLive
+                // rebuilds the internal model and can lose non-attribute options.
+                for (const field of fields) {
+                    const wrapper = field.parentElement;
+                    field.remove();
+                    wrapper.appendChild(field);
+                }
+                await settle();
+                const reconnected = hasRules();
                 Object.assign(p.settings, {macros:"", inlineShortcuts:"", keybindings:""});
                 await p.saveSettings();
                 await settle();
                 const restored = fields.every((m, i) => m.isConnected && !m.macros.scrolltest &&
                     !m.inlineShortcuts.scrolltest && m.keybindings.length === sizes[i]);
-                return [fields.length, applied, restored, e.getValue() === note];
+                return [fields.length, applied, reconnected, restored, e.getValue() === note];
             } finally {
                 Object.assign(p.settings, original);
                 await p.saveSettings();
             }
         })()
     """)
-    check_equal("Custom rule reset", result, [2, True, True, True])
-    print("PASS: Applied and cleared custom rules on mounted inline and block fields.")
+    check_equal("Custom rule reset", result, [2, True, True, True, True])
+    print("PASS: Applied, reconnected and cleared custom rules on mounted inline and block fields.")
 
 
 def main():

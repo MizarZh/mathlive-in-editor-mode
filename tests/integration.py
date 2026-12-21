@@ -721,10 +721,67 @@ def verify_on_demand(cdp):
     cdp.js("demandEditor.setCursor(1, 8)")
     wait_until("source activates field", lambda: cdp.js(
         'demandFields().length === 1 && demandFields()[0].value === "a+b" && demandEditor.cm.hasFocus'))
+    verify_inline_panels(cdp)
     verify_source_buttons(cdp)
     cdp.js("demandPlugin.settings.immediateUpdate = true; demandPlugin.settings.blockOnDemand = demandPlugin.settings.inlineOnDemand = false; demandPlugin.saveSettings()")
     wait_until("restore always visible", lambda: cdp.js("demandFields().length === 3"))
     print("PASS: On-demand activation, cancel, deferred switch and source editing.")
+
+
+def verify_inline_panels(cdp):
+    """Use a wrapped paragraph so an editor at the logical line end fails."""
+    cdp.js(r"""
+        (async () => {
+            window.panelNote = "Start\n\n" + "word ".repeat(17) +
+                "some $a+b$ text and $c+d$ " + "more ".repeat(28) + "\n\nEnd";
+            demandEditor.focus();
+            demandEditor.setValue(panelNote);
+            demandEditor.setCursor(0, 0);
+            demandPlugin.settings.immediateUpdate = true;
+            window.panelState = () => {
+                const dom = demandEditor.cm.contentDOM;
+                const box = node => {
+                    const r = node?.getBoundingClientRect();
+                    return r && [r.left, r.top, r.right, r.bottom];
+                };
+                return {
+                    fields: demandFields().map(box),
+                    math: [...dom.querySelectorAll("span.math")].map(box),
+                    end: box(dom.lastElementChild)[1],
+                    right: box(dom)[2],
+                };
+            };
+        })()
+    """)
+    for mode in ("below", "floating"):
+        cdp.js(f'demandPlugin.settings.inlinePanel = "{mode}"; demandPlugin.saveSettings()')
+        time.sleep(0.55)
+        before = cdp.js("panelState()")
+        for index in (0, 1):
+            left, top, right, bottom = before["math"][index]
+            cdp.click((left + right) / 2, (top + bottom) / 2)
+            time.sleep(0.45)
+            now = cdp.js("panelState()")
+            check_equal("one inline panel", len(now["fields"]), 1)
+            field = now["fields"][0]
+            if not (bottom <= field[1] <= bottom + 16 and field[2] <= now["right"] + 1):
+                raise AssertionError(f"{mode} did not follow its visual row: {before}, {now}")
+            expected_left = min(left, now["right"] - (field[2] - field[0]))
+            if abs(field[0] - expected_left) > 2:
+                raise AssertionError(f"{mode} not aligned: {before}, {now}")
+            shift = now["end"] - before["end"]
+            if mode == "below" and shift < field[3] - field[1] - 2:
+                raise AssertionError(f"Below did not reserve space: {shift}")
+            if mode == "floating" and abs(shift) > 1:
+                raise AssertionError(f"Floating shifted the paragraph: {shift}")
+            cdp.key("s", "KeyS", 83, text="s")
+            wait_until("inline edit", lambda: cdp.js("demandEditor.getValue() !== panelNote"))
+            cdp.key("Escape", "Escape", 27)
+            wait_until("panel dismissal", lambda: cdp.js("!demandFields().length"))
+            check_equal("no Markdown layout edits", cdp.js("demandEditor.getValue() === panelNote"), True)
+            time.sleep(0.2)
+    cdp.js("delete demandPlugin.settings.inlinePanel; demandPlugin.saveSettings()")
+    print("PASS: Below and Floating alignment on wrapped text, editing and dismissal.")
 
 
 def verify_source_buttons(cdp):

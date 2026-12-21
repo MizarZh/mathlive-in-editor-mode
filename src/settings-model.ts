@@ -32,6 +32,7 @@ export interface MathLiveEditorModePluginSettings {
 	blockKeyboardIcon: boolean;
 	inlineDisplay: boolean;
 	inlineWidgetPosition: InlineWidgetPosition;
+	inlinePanel?: "below" | "floating";
 	hideMathJaxInline: boolean;
 	inlineMenuIcon: boolean;
 	inlineKeyboardIcon: boolean;

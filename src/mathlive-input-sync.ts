@@ -1,3 +1,4 @@
+import { inlineAnchor } from "./inline-placement";
 import { Annotation } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import type { MathfieldElement } from "mathlive";
@@ -75,7 +76,7 @@ export function setupMathLiveInputSync(options: InputSyncOptions): void {
 	const needsGuard = () => {
 		const source = getSource();
 		if (!source) return false;
-		if (source.isInline) return settings.inlineWidgetPosition === "right";
+		if (source.isInline) return inlineAnchor(settings) === "right";
 		const { doc } = view.state;
 		const { from } = source.config;
 		return from <= doc.length && /^\s*>/.test(doc.sliceString(doc.lineAt(from).from, from));

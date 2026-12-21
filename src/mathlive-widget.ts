@@ -1,3 +1,4 @@
+import { inlineAnchor, panelPosition } from "./inline-placement";
 import { getDisplayMode } from "./display-mode";
 import { ChangeDesc, EditorSelection } from "@codemirror/state";
 import { EditorView, WidgetType } from "@codemirror/view";
@@ -142,7 +143,7 @@ export class MathLiveWidget extends WidgetType {
 			from: Number(mfe.dataset.from),
 			to: Number(mfe.dataset.to),
 			isInline: this.isInline,
-		}, this.settings.inlineWidgetPosition);
+		}, inlineAnchor(this.settings));
 
 		// Wait for MathLive to exhaust internal rows (fractions, matrices, etc.).
 		let verticalKey: string | undefined;
@@ -179,7 +180,7 @@ export class MathLiveWidget extends WidgetType {
 			const atStart = mfe.position === 0;
 			const atEnd = mfe.position === mfe.lastOffset;
 			const rightInline = this.isInline &&
-				this.settings.inlineWidgetPosition === "right";
+				inlineAnchor(this.settings) === "right";
 			const exitsAfterBlock = !this.isInline &&
 				positions.forwardBoundary === positions.decorationPosition;
 			if (ev.key === "ArrowLeft" && atStart) {
@@ -273,6 +274,9 @@ export class MathLiveWidget extends WidgetType {
 	}
 	style(mfe: MathfieldElement, div: HTMLDivElement) {
 		const mode = getDisplayMode(this.settings, this.isInline ? "inline" : "block");
+		const panel = this.isInline && panelPosition(this.settings);
+		if (panel) div.dataset.panel = panel;
+		else delete div.dataset.panel;
 		div.classList.toggle("inline", this.isInline);
 		div.classList.toggle("hidden", mode === "native" || mode === "hidden");
 		div.classList.toggle("mathlive-temporary", mode === "demand");

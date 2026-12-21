@@ -1,3 +1,4 @@
+import { inlineAnchor } from "./inline-placement";
 import { getDisplayMode } from "./display-mode";
 /** Build MathLive widget decorations from Markdown math syntax nodes. */
 import { syntaxTree } from "@codemirror/language";
@@ -60,7 +61,7 @@ export function buildMathLiveDecorations(
 
 		unchanged = false;
 		const positions = getMathNavigationPositions(state.doc, { from, to, isInline },
-			settings.inlineWidgetPosition);
+			inlineAnchor(settings));
 		const anchor = positions.decorationPosition;
 		builder.add(anchor, anchor, Decoration.widget({
 			widget: new MathLiveWidget({ from, to }, state.sliceDoc(from, to), settings, isInline, global),

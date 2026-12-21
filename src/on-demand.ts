@@ -1,3 +1,4 @@
+import { InlinePlacement, panelPosition } from "./inline-placement";
 import { getDisplayMode } from "./display-mode";
 import { EditorSelection, StateEffect } from "@codemirror/state";
 import { setIcon } from "obsidian";
@@ -12,6 +13,7 @@ export const showEquation = StateEffect.define<number | null>();
 export function onDemandEditing(settings: MathLiveEditorModePluginSettings) {
 	return ViewPlugin.fromClass(class {
 		private generation = 0;
+		private placement?: InlinePlacement;
 
 		private hovered?: HTMLElement;
 		private button?: HTMLButtonElement;
@@ -73,8 +75,20 @@ export function onDemandEditing(settings: MathLiveEditorModePluginSettings) {
 		};
 
 		update(update: ViewUpdate) {
+			if (panelPosition(settings)) {
+				this.placement ??= new InlinePlacement(this.view);
+				this.placement.schedule();
+			} else if (this.placement) {
+				this.placement.destroy();
+				this.placement = undefined;
+			}
 			if (this.hovered && (update.docChanged || update.selectionSet || getDisplayMode(settings, "inline") !== "demand" || !this.hovered.isConnected)) this.hideButton();
 		}
+
+		private scroll = () => {
+			this.hideButton();
+			this.placement?.schedule();
+		};
 
 		constructor(private view: EditorView) {
 			view.dom.addEventListener("mousedown", this.open, true);
@@ -82,7 +96,7 @@ export function onDemandEditing(settings: MathLiveEditorModePluginSettings) {
 			view.dom.addEventListener("focusout", this.leave);
 			view.dom.addEventListener("mouseover", this.hover);
 			view.dom.addEventListener("mouseleave", this.hideButton);
-			view.scrollDOM.addEventListener("scroll", this.hideButton);
+			view.scrollDOM.addEventListener("scroll", this.scroll);
 		}
 
 		private open = (event: MouseEvent) => {
@@ -137,6 +151,7 @@ export function onDemandEditing(settings: MathLiveEditorModePluginSettings) {
 		};
 
 		destroy() {
+			this.placement?.destroy();
 			this.generation++;
 			this.hideButton();
 			this.view.dom.removeEventListener("mousedown", this.open, true);
@@ -144,7 +159,7 @@ export function onDemandEditing(settings: MathLiveEditorModePluginSettings) {
 			this.view.dom.removeEventListener("focusout", this.leave);
 			this.view.dom.removeEventListener("mouseover", this.hover);
 			this.view.dom.removeEventListener("mouseleave", this.hideButton);
-			this.view.scrollDOM.removeEventListener("scroll", this.hideButton);
+			this.view.scrollDOM.removeEventListener("scroll", this.scroll);
 		}
 	});
 }

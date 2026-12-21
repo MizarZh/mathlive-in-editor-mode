@@ -59,13 +59,23 @@ export class MathLiveEditorModeSettingsTab extends PluginSettingTab {
 		if (kind === "inline" && mode !== "only") {
 			new Setting(this.containerEl)
 				.setName("Field position")
-				.setDesc("Right-side placement is experimental.")
-				.addDropdown(dropdown => dropdown.addOptions({ left: "Left", right: "Right" })
-					.setValue(settings.inlineWidgetPosition).onChange(async value => {
-						if (value !== "left" && value !== "right") return;
-						settings.inlineWidgetPosition = value;
+				.setDesc(mode === "demand"
+					? "Below makes room under the equation. Floating opens over the text without moving it."
+					: "Right-side placement is experimental.")
+				.addDropdown(dropdown => {
+					dropdown.addOptions({ left: "Left", right: "Right" });
+					if (mode === "demand") dropdown.addOptions({ below: "Below", floating: "Floating" });
+					const panel = mode === "demand" ? settings.inlinePanel : undefined;
+					dropdown.setValue(panel ?? settings.inlineWidgetPosition).onChange(async value => {
+						if (value === "left" || value === "right") {
+							settings.inlineWidgetPosition = value;
+							if (mode === "demand") delete settings.inlinePanel;
+						} else if (mode === "demand" && (value === "below" || value === "floating")) {
+							settings.inlinePanel = value;
+						} else return;
 						await this.plugin.saveSettings();
-					}));
+					});
+				});
 		}
 		for (const [key, label] of [
 			[kind === "block" ? "blockMenuIcon" : "inlineMenuIcon", "Show menu button"],

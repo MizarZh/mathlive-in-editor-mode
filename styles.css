@@ -461,3 +461,48 @@ math-field.hide-menu::part(menu-toggle) {
 }
 .mathlive-prefix-warning div { margin-top: 4px; }
 .mathlive-prefix-warning code { font-size: inherit; }
+
+/* A zero-width anchor on the equation's actual visual row. Its top sits on
+   the baseline. Below extends the descent, Floating leaves it unchanged. */
+.cm-content .obsidian-mathlive-codemirror-wrapper.inline[data-panel] {
+	display: inline-block;
+	position: relative;
+	z-index: 4;
+	width: 0;
+	min-width: 0;
+	height: var(--ml-panel-space, 0px);
+	min-height: 0;
+	vertical-align: calc(-1 * var(--ml-panel-space, 0px));
+	margin: 0;
+	padding: 0;
+	overflow: visible;
+}
+
+.obsidian-mathlive-codemirror-wrapper.inline[data-panel] > math-field {
+	position: absolute;
+	display: block;
+	box-sizing: border-box;
+	top: var(--ml-panel-top, 10px);
+	left: var(--ml-panel-left, 0px);
+	width: var(--ml-panel-width, 260px);
+	max-width: none;
+	max-height: 40vh;
+	overflow: auto;
+	margin: 0;
+	background: var(--background-primary);
+	color: var(--text-normal);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+}
+
+.obsidian-mathlive-codemirror-wrapper.inline[data-panel] > math-field::part(container) {
+	width: calc(var(--ml-panel-width, 260px) - 2px);
+}
+
+.obsidian-mathlive-codemirror-wrapper.inline[data-panel] > math-field:focus-within {
+	border-color: var(--interactive-accent);
+}
+
+.obsidian-mathlive-codemirror-wrapper.inline[data-panel="floating"] > math-field {
+	box-shadow: var(--shadow-s), var(--shadow-l);
+}

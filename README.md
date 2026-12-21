@@ -48,6 +48,13 @@ source. Click outside to dismiss the temporary field. Always-visible fields
 stay in place. Rendered callouts keep their own previews and do not support
 click-to-edit.
 
+Under **Inline equations → On demand**, **Field position** offers two
+experimental layouts in addition to Left and Right. **Below** makes room
+under the equation’s visual row, even in a wrapped paragraph. **Floating**
+overlays the text and can open above the equation near the bottom of the pane.
+Neither layout inserts a newline into the note. Switching to Always visible
+restores the previous Left or Right preference.
+
 **Enable MathLive** and the **Toggle MathLive fields** command switch the
 plugin on or off without changing either preference. **Toggle on-demand
 editing** switches each enabled type between on-demand and persistent

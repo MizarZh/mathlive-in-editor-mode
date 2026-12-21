@@ -10,6 +10,7 @@ const { outputFiles } = buildSync({
 		contents: `
 			export * from "./src/mathlive-plugin";
 			export * from "./src/display-mode";
+			export * from "./src/inline-placement";
 			export * from "./src/mathlive-input-sync";
 			export * from "./src/editor-refresh";
 		`,
@@ -168,4 +169,22 @@ test("block formatting defaults to on and respects an explicit opt-out", () => {
 	assert.equal(loadDisplaySettings(null).preserveBlockFormat, true);
 	assert.equal(loadDisplaySettings({ display: true }).preserveBlockFormat, true);
 	assert.equal(loadDisplaySettings({ preserveBlockFormat: false }).preserveBlockFormat, false);
+});
+
+test("panel placement is limited to on-demand inline fields", () => {
+	const settings = loadDisplaySettings(null);
+	const { inlineAnchor, panelPosition } = mod.exports;
+	for (const panel of ["below", "floating"]) {
+		settings.inlinePanel = panel;
+		setDisplayMode(settings, "inline", "demand");
+		assert.equal(panelPosition(settings), panel);
+		assert.equal(inlineAnchor(settings), "right");
+		for (const mode of ["native", "always", "only", "hidden"]) {
+			setDisplayMode(settings, "inline", mode);
+			assert.equal(panelPosition(settings), undefined);
+			assert.equal(inlineAnchor(settings), "left");
+		}
+		setDisplayMode(settings, "inline", "demand");
+		assert.equal(panelPosition(settings), panel);
+	}
 });

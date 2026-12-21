@@ -1,3 +1,4 @@
+import { inlineAnchor } from "./inline-placement";
 /** CodeMirror navigation into MathLive widgets. */
 import {
 	EditorSelection,
@@ -44,7 +45,7 @@ function getMathFieldEntries(view: EditorView): MathFieldEntry[] {
 function horizontal(view: EditorView, right: boolean, settings: MathLiveEditorModePluginSettings): boolean {
 	const { doc, selection } = view.state;
 	for (const entry of getMathFieldEntries(view)) {
-		const pos = getMathNavigationPositions(doc, entry, settings.inlineWidgetPosition);
+		const pos = getMathNavigationPositions(doc, entry, inlineAnchor(settings));
 		if (selection.main.head !== (right ? pos.backwardBoundary : pos.forwardBoundary)) continue;
 		entry.mfe.focus();
 		entry.mfe.position = right ? 0 : entry.mfe.lastOffset;

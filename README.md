@@ -48,6 +48,12 @@ source. Click outside to dismiss the temporary field. Always-visible fields
 stay in place. Rendered callouts keep their own previews and do not support
 click-to-edit.
 
+In **Always visible** mode, new fields may briefly show three static dots
+on a shaded background during fast scrolling. The native preview stays
+visible. Click the dots to edit immediately, or pause scrolling to let
+the fields load in small batches. This happens automatically and requires
+no additional setting.
+
 Under **Block equations → Alignment**, choose **Start** (the default) or
 **Center**. Center aligns the expression with the middle of the entire field
 and keeps the buttons on the right. The MathJax preview is unchanged.

@@ -298,8 +298,15 @@ This optional CDP test uses a disposable vault, a single Live Preview pane
 and 2,000 alternating inline and block equations. It tracks newly created
 math-field elements with WeakRef. Each segment scrolls 32 frames at 180 px
 per frame, settles for 500 ms, checks the Markdown and forces GC twice.
-Ten segments down and eleven up allow for layout changes. The final check
-replaces the temporary document and waits three seconds.
+Ten segments down and eleven up allow for layout changes. If deferred
+mounting creates fewer than 500 fields, repeat the same round trip once
+to keep the minimum number of actual field creations unchanged. After
+the memory measurements, click two inline and two block placeholders
+and type immediately. Check that all three dots are visible without
+animation and that the first character reaches only the target formula.
+After returning focus to Markdown, check that earlier clicked fields can
+be collected. Click back into the editor to release MathLive's last
+one-shot click listener, then replace the document and wait three seconds.
 
 [Field counts and bundle hashes](results/2026-12-21-retention.jsonl)
 from the original scroll probe on Linux, Obsidian 1.15.1 and MathLive 0.111.4.
@@ -337,3 +344,16 @@ keyboard setup. Over 416 new fields per build the mean fell from 1.697 to
 0.236 ms. MathLive's connected callback still averaged 3.83 ms on the
 candidate. These are synchronous timings. Results depend on the host and
 do not estimate physical display FPS or gains with all overrides active.
+
+## Fast scroll and first click (2026-12-21)
+
+Linux Xvfb, Obsidian 1.15.1, MathLive 0.111.4. With the temporary child
+handling pointerdown, all four edits succeeded but four detached fields
+survived blur and note replacement. A heap snapshot showed MathLive focus
+listeners waiting for the next click. Keeping the wrapper as the pointer
+target let those clicks complete. The final retention run on bundle
+`c8a989de899c9c693ec6928d93be53a4b3035f215ceaa61b80dedfd1a57f7239`
+created 834 fields over two round trips and 913 including click tests.
+All four first characters reached their intended equations. No detached
+field survived any checkpoint. The full integration replay also passed.
+These checks cover desktop mouse input and tracked fields only.

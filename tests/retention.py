@@ -66,18 +66,88 @@ def benchmark(cdp):
         print(json.dumps(dict(index=index, top=top, **counts)), flush=True)
         return counts
 
-    for index in range(21):
-        top = cdp.js(f"scrollSegment({index})")
+    # Deferring off-screen fields reduces creations per trip. Preserve the
+    # original minimum of 500 actual mounts by repeating the full route.
+    for index in range(42):
+        top = cdp.js(f"scrollSegment({index % 21})")
         counts = measure(index, top)
-        if not counts["mounted"] or (index == 9 and top < 50000):
+        if not counts["mounted"] or (index % 21 == 9 and top < 50000):
             raise AssertionError("Scroll or field fixture failed")
+        if index % 21 == 20 and counts["created"] >= 500:
+            break
     if counts["created"] < 500 or top > 500:
         raise AssertionError("Expected a long round trip with newly mounted fields")
+    verify_scroll_click(cdp)
+    after_focus = measure("after focus", cdp.js("benchEditor.cm.scrollDOM.scrollTop"))
+    if after_focus["detached"]:
+        raise AssertionError("Earlier clicks retained detached fields")
+    # MathLive waits for the next click to release its last focus-restoration
+    # listener. Finish the interaction by clicking back into the editor.
+    point = cdp.js("""(() => {
+        const box = benchEditor.cm.scrollDOM.getBoundingClientRect();
+        return [box.left + 8, box.top + 12];
+    })()""")
+    cdp.click(*point)
     cdp.js("benchEditor.setValue('end')")
     time.sleep(3)
     idle = measure("idle", 0)
     if counts["detached"] or idle["detached"] or idle["mounted"]:
         raise AssertionError("MathLive fields retained after scrolling or note replacement")
+
+
+def verify_scroll_click(cdp):
+    """Click a visible placeholder immediately, before the idle timer fires."""
+    cdp.js("app.setting.close(); benchEditor.focus();")
+    cdp.call("Page.bringToFront")
+    for kind in ("inline", "block") * 2:
+        point = cdp.js("""
+            (async kind => {
+                const editor = benchEditor;
+                const scroller = editor.cm.scrollDOM;
+                for (let i = 0; i < 20; i++) {
+                    scroller.scrollTop += 120;
+                    await new Promise(resolve => requestAnimationFrame(resolve));
+                }
+                const box = scroller.getBoundingClientRect();
+                const stub = [...editor.cm.contentDOM.querySelectorAll('[data-pending-math="' + kind + '"]')]
+                    .find(el => {
+                        const r = el.getBoundingClientRect();
+                        return r.top > box.top && r.bottom < box.bottom;
+                    });
+                if (!stub) throw Error("No visible scroll placeholder");
+                const dots = stub.querySelector(".ml-scroll-dots");
+                if (!dots || dots.children.length !== 3 || dots.getAnimations({subtree:true}).length ||
+                    getComputedStyle(dots).visibility !== "visible" ||
+                    [...dots.children].some(dot => !dot.getBoundingClientRect().width ||
+                        Number(getComputedStyle(dot).opacity) === 0))
+                    throw Error("Expected three immediately visible static dots");
+                const r = stub.getBoundingClientRect();
+                window.scrollClick = {wrapper:stub.parentElement, text:editor.getValue(), hit:false};
+                document.addEventListener("pointerdown", ev => {
+                    scrollClick.hit = ev.target === scrollClick.wrapper;
+                }, {once:true, capture:true});
+                return [r.left + Math.min(18, r.width / 2), r.top + r.height / 2];
+            })(""" + json.dumps(kind) + ")")
+        cdp.click(*point)
+        cdp.key("q", "KeyQ", 81, text="q")
+        time.sleep(0.6)
+        result = cdp.js("""
+            (() => {
+                const {wrapper, text, hit} = scrollClick;
+                const field = wrapper.querySelector("math-field");
+                if (!hit || !field || document.activeElement !== field) return false;
+                const start = Number(field.dataset.from);
+                const source = benchEditor.getValue();
+                const valid = field.value.includes("q") &&
+                    source === text.slice(0, start) + field.value + text.slice(start + 1);
+                benchEditor.focus();
+                delete window.scrollClick;
+                return valid;
+            })()
+        """)
+        if not result:
+            raise AssertionError(f"Lost first click, focus or source range for {kind}")
+    print(json.dumps({"clicks": 4, "staticDots": True}), flush=True)
 
 
 def main():

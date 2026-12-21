@@ -530,3 +530,47 @@ math-field.hide-menu::part(menu-toggle) {
 	box-sizing: border-box;
 	justify-content: safe center;
 }
+
+.obsidian-mathlive-codemirror-wrapper:has(> [data-pending-math]) {
+	cursor: text;
+}
+
+/* Keep the inline baseline and the full click target while loading. */
+.obsidian-mathlive-codemirror-wrapper > [data-pending-math] {
+	pointer-events: none;
+	position: relative;
+	display: block;
+	box-sizing: border-box;
+	max-width: 100%;
+	overflow: hidden;
+	white-space: nowrap;
+	border: 1px solid transparent;
+	border-radius: 4px;
+	padding: 0 5px;
+	background: var(--background-modifier-hover);
+	color: var(--text-normal);
+	cursor: text;
+}
+
+.obsidian-mathlive-codemirror-wrapper > [data-pending-math="inline"] {
+	margin: 0 3px;
+}
+
+.obsidian-mathlive-codemirror-wrapper .ml-scroll-dots {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 3px;
+	color: var(--text-muted);
+	pointer-events: none;
+}
+
+.obsidian-mathlive-codemirror-wrapper .ml-scroll-dots > span {
+	width: 4px;
+	height: 4px;
+	border-radius: 50%;
+	background: currentColor;
+	opacity: .76;
+}

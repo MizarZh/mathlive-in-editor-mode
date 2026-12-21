@@ -1,3 +1,4 @@
+import { scrollMounts, cancelPending, releaseField } from "./scroll-mount";
 import { inlineAnchor, panelPosition } from "./inline-placement";
 import { getDisplayMode } from "./display-mode";
 import { ChangeDesc, EditorSelection } from "@codemirror/state";
@@ -78,15 +79,32 @@ export class MathLiveWidget extends WidgetType {
 		this.global = global;
 	}
 	toDOM(view: EditorView): HTMLElement {
-		// element initialization
-		const div = document.createElement("div");
-		const mfe = document.createElement("math-field") as MathfieldElement;
-		this.mathfield = new WeakRef(mfe);
-		fieldOwners.set(mfe, this);
-		div.appendChild(mfe);
-		setupMathLiveMenuDismissal(mfe);
+		const div = view.dom.ownerDocument.createElement("div");
 		div.addClass("obsidian-mathlive-codemirror-wrapper");
 		div.addClass("cm-line");
+		if (this.hasPreview()) {
+			scrollMounts(view).mount(div, this.equation, this.isInline, this.previewBefore(),
+				() => this.mount(view, div));
+		} else {
+			this.mount(view, div);
+		}
+		return div;
+	}
+
+	private hasPreview() {
+		return getDisplayMode(this.settings, this.isInline ? "inline" : "block") === "always";
+	}
+
+	private previewBefore() {
+		return !this.isInline || inlineAnchor(this.settings) === "right";
+	}
+
+	private mount(view: EditorView, div: HTMLDivElement) {
+		const mfe = div.ownerDocument.createElement("math-field") as MathfieldElement;
+		this.mathfield = new WeakRef(mfe);
+		fieldOwners.set(mfe, this);
+
+		setupMathLiveMenuDismissal(mfe);
 		mfe.defaultMode = this.isInline ? "inline-math" : "math";
 		mfe.addClass("obsidian-mathlive-codemirror-math-field");
 		mfe.setValue(this.equation);
@@ -233,9 +251,11 @@ export class MathLiveWidget extends WidgetType {
 			div.removeEventListener("keydown", onKeyDown, true);
 			mfe.removeEventListener("unmount", onUnmount);
 			mfe.removeEventListener("mount", onMount);
+			releaseField(view, mfe);
 		});
 
-		return div;
+		div.appendChild(mfe);
+		return mfe;
 	}
 	updateDOM(dom: HTMLElement, view: EditorView): boolean {
 		// editor -> mfe
@@ -263,9 +283,15 @@ export class MathLiveWidget extends WidgetType {
 			mfe.setValue(this.equation);
 		}
 
+		if (this.hasPreview()) {
+			scrollMounts(view).observe(mfe, this.equation, this.isInline, this.previewBefore());
+		} else {
+			releaseField(view, mfe);
+		}
 		return true;
 	}
 	destroy(dom: HTMLElement): void {
+		cancelPending(dom);
 		wrapperCleanups.get(dom)?.();
 		wrapperCleanups.delete(dom);
 		const mfe = dom.querySelector<MathfieldElement>("math-field");

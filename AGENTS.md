@@ -41,7 +41,8 @@ Markdown note ──► CodeMirror document ──► Obsidian Live Preview (Mat
 - `src/editor-math-navigation.ts`: CodeMirror arrow-key entry into MathLive, including folded and wrapped block handling.
 - `src/mathlive-decorations.ts`: syntax-tree scanning and MathLive decoration construction.
 - `src/vertical-navigation.ts`: viewport coordinates for block entry, stacked math hit testing, and caret alignment after CodeMirror regains focus.
-- `src/editor-refresh.ts`: settings refresh effect and live EditorView registry.
+- `src/editor-refresh.ts`: settings refresh effect, live EditorView registry and scroll queue teardown.
+- `src/scroll-mount.ts`: per-view fast-scroll detection, bounded size caches, MathJax preview measurements, static placeholders and click-to-mount behavior for always-visible fields.
 - `src/mathlive-widget.ts`: MathLive field creation, source synchronization, cancellation, navigation back to CodeMirror, styling, and controller composition.
 - `src/mathlive-settings-applier.ts`: applies parsed macros, shortcuts, and keybindings while preserving MathLive defaults.
 - `src/mathlive-input-sync.ts`: immediate/deferred source synchronization and Escape cancellation.

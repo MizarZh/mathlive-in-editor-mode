@@ -1,3 +1,4 @@
+import { disposeScrollMounts } from "./scroll-mount";
 import { StateEffect } from "@codemirror/state";
 import { EditorView, ViewPlugin } from "@codemirror/view";
 
@@ -14,6 +15,7 @@ export const trackMathLiveEditorViews = ViewPlugin.fromClass(class {
 	}
 
 	destroy(): void {
+		disposeScrollMounts(this.view);
 		editorViews.delete(this.view);
 	}
 });

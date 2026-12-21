@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.6.0
+
 ### New layout options
 
 - In **Inline equations → On demand → Field position**, try two experimental layouts. **Below** makes room under the formula, even when the paragraph wraps. **Floating** opens over the text and can move above the formula near the bottom of the pane. Neither adds a line break to your note.

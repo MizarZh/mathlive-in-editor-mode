@@ -780,6 +780,53 @@ def verify_inline_panels(cdp):
             wait_until("panel dismissal", lambda: cdp.js("!demandFields().length"))
             check_equal("no Markdown layout edits", cdp.js("demandEditor.getValue() === panelNote"), True)
             time.sleep(0.2)
+    for mode in ("below", "floating"):
+        cdp.js(f"""
+            (async () => {{
+                Object.assign(demandPlugin.settings, {{inlinePanel: "{mode}", inlineMenuIcon: true,
+                    inlineKeyboardIcon: true}});
+                await demandPlugin.saveSettings();
+                demandEditor.focus();
+                demandEditor.setValue("$d$ same unit vector.");
+                demandEditor.setCursor(0, 1);
+            }})()
+        """)
+        wait_until("compact field with both controls", lambda: cdp.js("""
+            (() => {
+                const m = demandFields()[0];
+                if (!m || m.offsetWidth >= 180) return false;
+                return ["menu-toggle", "virtual-keyboard-toggle"].every(part =>
+                    m.shadowRoot.querySelector('[part="' + part + '"]')?.offsetWidth > 0);
+            })()
+        """))
+    # Expanded source has a caret-sized anchor even for a wide matrix.
+    matrix = r"fexfref\gamma e\begin{pmatrix}" + r"\\".join(
+        " & ".join([r"\placeholder{}"] * 5) for _ in range(5)) + r"\end{pmatrix}"
+    note = "I tried $" + matrix + "$ but something is not good here\nNext paragraph"
+    for mode in ("below", "floating"):
+        cdp.js(f"""
+            (async () => {{
+                Object.assign(demandPlugin.settings, {{inlinePanel: "{mode}", inlineMenuIcon: true,
+                    inlineKeyboardIcon: true}});
+                await demandPlugin.saveSettings();
+                demandEditor.focus();
+                demandEditor.setValue({json.dumps(note)});
+                demandEditor.setCursor(0, 12);
+            }})()
+        """)
+        wait_until("matrix fits without horizontal clipping", lambda: cdp.js("""
+            (() => {
+                const m = demandFields()[0];
+                const body = m?.shadowRoot.querySelector('[part="content"]');
+                if (!body || !body.querySelector(".ML__mtable")) return false;
+                const host = m.getBoundingClientRect();
+                const pane = demandEditor.cm.contentDOM.getBoundingClientRect();
+                return body.clientWidth > 0 && body.scrollWidth <= body.clientWidth + 1 &&
+                    host.right <= pane.right + 1 && host.left >= pane.left - 1;
+            })()
+        """))
+        check_equal("Matrix source unchanged", cdp.js("demandEditor.getValue()"), note)
+    cdp.js("demandPlugin.settings.inlineMenuIcon = demandPlugin.settings.inlineKeyboardIcon = false")
     cdp.js("delete demandPlugin.settings.inlinePanel; demandPlugin.saveSettings()")
     print("PASS: Below and Floating alignment on wrapped text, editing and dismissal.")
 

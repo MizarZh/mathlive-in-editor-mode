@@ -33,7 +33,14 @@ function measure(view: EditorView, wrapper: HTMLElement, field: HTMLElement) {
 	const left = Math.max(content.left, pane.left + 4);
 	const right = Math.min(content.right, pane.left + view.scrollDOM.clientWidth - 4);
 	if (right <= left) return null;
-	const width = Math.min(right - left, Math.max(260, box.right - box.left + 100));
+	// In source mode the editor returns a zero-width caret. Measure the
+	// intrinsic expression instead, including the current toolbar and padding.
+	const body = field.shadowRoot?.querySelector<HTMLElement>('[part~="content"]');
+	const latex = body?.querySelector<HTMLElement>(".ML__latex");
+	const natural = body && latex
+		? Math.max(28, Math.max(latex.scrollWidth, latex.offsetWidth) + 12) + field.offsetWidth - body.clientWidth
+		: box.right - box.left + 100;
+	const width = Math.min(right - left, natural);
 	const x = Math.max(left, Math.min(box.left, right - width));
 	const floating = wrapper.dataset.panel === "floating";
 	const gap = 5;
@@ -61,6 +68,7 @@ function measure(view: EditorView, wrapper: HTMLElement, field: HTMLElement) {
 export class InlinePlacement {
 	private field?: HTMLElement;
 	private observer?: ResizeObserver;
+	private mutations?: MutationObserver;
 	private disposed = false;
 	constructor(private view: EditorView) {}
 
@@ -73,10 +81,19 @@ export class InlinePlacement {
 				const field = wrapper?.querySelector<HTMLElement>("math-field");
 				if (this.field !== field) {
 					this.observer?.disconnect();
+					this.mutations?.disconnect();
 					this.field = field ?? undefined;
 					if (field) {
 						this.observer ??= new ResizeObserver(this.schedule);
 						this.observer.observe(field);
+						const body = field.shadowRoot?.querySelector('[part~="content"]');
+						if (body) {
+							// MathLive replaces the formula after the CodeMirror transaction.
+							// Its width can change without resizing the outer field.
+							this.observer.observe(body);
+							this.mutations ??= new MutationObserver(this.schedule);
+							this.mutations.observe(body, { childList: true });
+						}
 						this.observer.observe(view.scrollDOM);
 						if (wrapper?.parentElement) this.observer.observe(wrapper.parentElement);
 					}
@@ -97,6 +114,7 @@ export class InlinePlacement {
 
 	destroy() {
 		this.disposed = true;
+		this.mutations?.disconnect();
 		this.observer?.disconnect();
 	}
 }

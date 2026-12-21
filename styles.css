@@ -484,10 +484,11 @@ math-field.hide-menu::part(menu-toggle) {
 	box-sizing: border-box;
 	top: var(--ml-panel-top, 10px);
 	left: var(--ml-panel-left, 0px);
-	width: var(--ml-panel-width, 260px);
+	width: var(--ml-panel-width, 120px);
 	max-width: none;
 	max-height: 40vh;
-	overflow: auto;
+	overflow-x: hidden;
+	overflow-y: auto;
 	margin: 0;
 	background: var(--background-primary);
 	color: var(--text-normal);
@@ -496,7 +497,13 @@ math-field.hide-menu::part(menu-toggle) {
 }
 
 .obsidian-mathlive-codemirror-wrapper.inline[data-panel] > math-field::part(container) {
-	width: calc(var(--ml-panel-width, 260px) - 2px);
+	width: calc(var(--ml-panel-width, 120px) - 2px);
+}
+
+/* Only the expression scrolls. Keep the menu and keyboard controls fixed. */
+.obsidian-mathlive-codemirror-wrapper.inline[data-panel] > math-field::part(content) {
+	overflow-x: auto;
+	overflow-y: hidden;
 }
 
 .obsidian-mathlive-codemirror-wrapper.inline[data-panel] > math-field:focus-within {

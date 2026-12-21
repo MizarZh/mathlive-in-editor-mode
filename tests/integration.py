@@ -973,6 +973,51 @@ def verify_block_padding(cdp):
     print("PASS: Block padding in both update modes.")
 
 
+def verify_field_reuse(cdp):
+    """Move both anchors and ensure CodeMirror updates the original DOM in place."""
+    for immediate in (True, False):
+        cdp.js(r"""
+            (async () => {
+                const plugin = app.plugins.plugins["mathlive-in-editor-mode"];
+                plugin.settings.immediateUpdate = """ + json.dumps(immediate) + r""";
+                await plugin.saveSettings();
+                const e = window.reuseEditor = app.workspace.getLeavesOfType("markdown")[0].view.editor;
+                e.focus();
+                e.setValue("Start\n$a$\n$$b$$\nEnd");
+                e.setCursor(0, 0);
+            })()
+        """)
+        wait_until("two visible fields", lambda: cdp.js("""
+            window.reused = [...reuseEditor.cm.contentDOM.querySelectorAll("math-field")];
+            reused.length === 2 && reused[0].value === "a" && reused[1].value === "b"
+        """))
+        cdp.js('reuseEditor.replaceRange("New ", {line:0, ch:0})')
+        time.sleep(0.35)
+        for index, key in enumerate(("q", "z")):
+            check_equal("Reused DOM and current source ranges", cdp.js("""
+                reused.every((m,i) => m.isConnected &&
+                    m === reuseEditor.cm.contentDOM.querySelectorAll("math-field")[i] &&
+                    m.value === reuseEditor.getValue().slice(+m.dataset.from, +m.dataset.to))
+            """), True)
+            before = cdp.js("reuseEditor.getValue()")
+            cdp.js(f'reused[{index}].focus(); reused[{index}].executeCommand("moveToMathfieldEnd")')
+            time.sleep(0.15)
+            cdp.key(key, "Key" + key.upper(), ord(key.upper()), text=key)
+            time.sleep(0.35)
+            after = "New Start\n$aq$\n" + ("$$b$$" if index == 0 else "$$bz$$") + "\nEnd"
+            check_equal("Reused field focus", cdp.js(f"document.activeElement === reused[{index}]"), True)
+            check_equal("Reused field before blur", cdp.js("reuseEditor.getValue()"), after if immediate else before)
+            cdp.js(f"reused[{index}].blur()")
+            time.sleep(0.35)
+            check_equal("Reused field after blur", cdp.js("reuseEditor.getValue()"), after)
+        cdp.js('reuseEditor.setValue("End")')
+        wait_until("detached and cleaned fields", lambda: cdp.js(
+            "reused.every(m => !m.isConnected && !m.parentElement)"))
+    cdp.js("delete window.reused; delete window.reuseEditor")
+    cdp.js('(() => { const p = app.plugins.plugins["mathlive-in-editor-mode"]; p.settings.immediateUpdate = true; return p.saveSettings(); })()')
+    print("PASS: Inline and block DOM reuse, focus, shifted ranges, both sync modes and cleanup.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--obsidian", type=Path, required=True, help="Linux Obsidian AppImage path")
@@ -997,6 +1042,7 @@ def main():
                 verify_on_demand(cdp)
                 verify_macro_sync(cdp)
                 verify_block_padding(cdp)
+                verify_field_reuse(cdp)
                 verify_settings_preview(cdp)
 
 

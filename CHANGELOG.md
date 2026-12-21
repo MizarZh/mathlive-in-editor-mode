@@ -12,6 +12,10 @@
 - In always-visible mode, edits in long notes skip scanning earlier equations when Obsidian reuses their syntax tree nodes.
 - On-demand editing now looks for equations near the selection and skips panel measurements when no inline editor is open.
 
+### Fixed
+
+- Release off-screen MathLive fields when scrolling through long notes, even when Obsidian keeps the old preview line.
+
 ## 0.5.0
 
 ### Added

@@ -290,3 +290,25 @@ p.write_text(s)
 Integration run preg stopped during mixed-mode settings save with CDP
 "Promise was collected". A fresh disposable vault (preg2) passed the full
 suite on the same candidate bundle, including the mixed-mode check.
+
+## Detached MathLive fields (2026-12-21)
+
+After building, run `python3 -B tests/retention.py --obsidian "$app" --asar "$asar"`.
+This optional CDP test uses a disposable vault, a single Live Preview pane
+and 2,000 alternating inline and block equations. It tracks newly created
+math-field elements with WeakRef. Each segment scrolls 32 frames at 180 px
+per frame, settles for 500 ms, checks the Markdown and forces GC twice.
+Ten segments down and eleven up allow for layout changes. The final check
+replaces the temporary document and waits three seconds.
+
+[Field counts and bundle hashes](results/2026-12-21-retention.jsonl)
+from the original scroll probe on Linux, Obsidian 1.15.1 and MathLive 0.111.4.
+The standalone test keeps the same scroll path and drops the frame timing
+instrumentation. Both original runs created 1,156 fields. Returning to the
+top left 17 mounted in each run. On d075509 another 309 detached fields
+survived collection. With wrapper cleanup and weak widget references, zero
+detached fields survived at any checkpoint. Both reached zero after replacing
+the document. These counts cover tracked elements, not total renderer memory.
+
+The integration suite checks DOM identity after moving source offsets,
+keyboard focus, both writeback modes and final detachment for both equation types.

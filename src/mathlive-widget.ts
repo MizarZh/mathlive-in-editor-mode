@@ -49,6 +49,9 @@ function placeSelectionAfterBlockWidget(view: EditorView, widgetDom: HTMLElement
 // CodeMirror can keep the field and its listeners while replacing the widget.
 const fieldOwners = new WeakMap<MathfieldElement, MathLiveWidget>();
 
+// The DOM can outlive its original widget when CodeMirror calls updateDOM.
+const wrapperCleanups = new WeakMap<HTMLElement, () => void>();
+
 // saveSettings replaces parsedSettings even for display-only changes.
 const appliedSettings = new WeakMap<MathfieldElement, Global["parsedSettings"]>();
 
@@ -58,8 +61,7 @@ export class MathLiveWidget extends WidgetType {
 	settings: MathLiveEditorModePluginSettings;
 	isInline: boolean;
 	global: Global;
-	private initializationTimeout: number | null = null;
-	private mathfield: MathfieldElement | null = null;
+	private mathfield?: WeakRef<MathfieldElement>;
 
 	constructor(
 		config: WidgetConfig,
@@ -79,7 +81,7 @@ export class MathLiveWidget extends WidgetType {
 		// element initialization
 		const div = document.createElement("div");
 		const mfe = document.createElement("math-field") as MathfieldElement;
-		this.mathfield = mfe;
+		this.mathfield = new WeakRef(mfe);
 		fieldOwners.set(mfe, this);
 		div.appendChild(mfe);
 		setupMathLiveMenuDismissal(mfe);
@@ -94,8 +96,8 @@ export class MathLiveWidget extends WidgetType {
 		setupTouchKeyboard(mfe, this.settings, this.isInline);
 
 		// have to put them in setTimeout, mfe is somehow not initialized
-		this.initializationTimeout = window.setTimeout(() => {
-			this.initializationTimeout = null;
+		let initializationTimeout: number | null = window.setTimeout(() => {
+			initializationTimeout = null;
 			if (!mfe.isConnected) return;
 
 			applyMathLiveSettings(mfe, this.settings, this.global);
@@ -165,7 +167,7 @@ export class MathLiveWidget extends WidgetType {
 			exitToEditor(boundary, afterBlock ? 1 : 0, afterBlock);
 			if (x !== undefined) alignEditorCaret(view, boundary, x, down);
 		});
-		div.addEventListener("keydown", (ev: KeyboardEvent) => {
+		const onKeyDown = (ev: KeyboardEvent) => {
 			verticalKey = undefined;
 			if (document.activeElement !== mfe && !mfe.contains(document.activeElement)) return;
 			if (!this.settings.arrowKeyNavigation || ev.isComposing || ev.shiftKey ||
@@ -210,7 +212,12 @@ export class MathLiveWidget extends WidgetType {
 					rightInline ? (down ? 1 : -1) : 0);
 			}
 
-		}, true);
+		};
+		div.addEventListener("keydown", onKeyDown, true);
+		wrapperCleanups.set(div, () => {
+			if (initializationTimeout !== null) window.clearTimeout(initializationTimeout);
+			div.removeEventListener("keydown", onKeyDown, true);
+		});
 
 		return div;
 	}
@@ -221,7 +228,7 @@ export class MathLiveWidget extends WidgetType {
 		)[0] as MathfieldElement;
 
 		if (!mfe?.isConnected || fieldOwners.get(mfe)?.isInline !== this.isInline) return false;
-		this.mathfield = mfe;
+		this.mathfield = new WeakRef(mfe);
 		fieldOwners.set(mfe, this);
 		if (appliedSettings.get(mfe) !== this.global.parsedSettings) {
 			applyMathLiveSettings(mfe, this.settings, this.global);
@@ -243,16 +250,11 @@ export class MathLiveWidget extends WidgetType {
 		return true;
 	}
 	destroy(dom: HTMLElement): void {
-		this.mathfield = null;
-		if (this.initializationTimeout !== null) {
-			window.clearTimeout(this.initializationTimeout);
-			this.initializationTimeout = null;
-		}
-
-		const mfe = dom.getElementsByTagName(
-			"math-field"
-		)[0] as MathfieldElement;
-
+		wrapperCleanups.get(dom)?.();
+		wrapperCleanups.delete(dom);
+		const mfe = dom.querySelector<MathfieldElement>("math-field");
+		if (!mfe) return;
+		if (this.mathfield?.deref() === mfe) this.mathfield = undefined;
 		fieldOwners.delete(mfe);
 		appliedSettings.delete(mfe);
 		dismissOpenMathLiveMenu(mfe);
@@ -261,15 +263,18 @@ export class MathLiveWidget extends WidgetType {
 		mfe.blur();
 		mfe.dataset.macros = "";
 		mfe.dataset.shortcuts = "";
+		// Obsidian can retain the detached line through its MathJax preview.
+		mfe.remove();
 	}
 	mapSourceRange(changes: ChangeDesc): void {
 		this.config = {
 			from: changes.mapPos(this.config.from, -1),
 			to: changes.mapPos(this.config.to, 1),
 		};
-		if (this.mathfield?.isConnected) {
-			this.mathfield.dataset.from = String(this.config.from);
-			this.mathfield.dataset.to = String(this.config.to);
+		const field = this.mathfield?.deref();
+		if (field?.isConnected && fieldOwners.get(field) === this) {
+			field.dataset.from = String(this.config.from);
+			field.dataset.to = String(this.config.to);
 		}
 	}
 	style(mfe: MathfieldElement, div: HTMLDivElement) {

@@ -53,6 +53,12 @@ export const mathliveListFieldWrapper = (
 				}
 				if (!selection && !transaction.docChanged) return oldState;
 				if (state.selection.ranges.length !== 1 || (!selection && !oldState.size)) return Decoration.none;
+				if (!transaction.docChanged && oldState.size &&
+					syntaxTree(transaction.startState) === syntaxTree(state)) {
+					const active = oldState.iter().value?.spec.widget as MathLiveWidget | undefined;
+					if (active && active.config.from <= state.selection.main.from &&
+						active.config.to >= state.selection.main.to) return oldState;
+				}
 				return buildMathLiveDecorations(state, settings, global, oldState, firstChange, state.selection.main);
 			}
 			const syntaxTreeChanged =
@@ -65,6 +71,7 @@ export const mathliveListFieldWrapper = (
 		},
 		provide: f => EditorView.decorations.from(f),
 	});
-	return [field(false), field(true), createMathNavigation(settings),
-		trackMathLiveEditorViews, onDemandEditing(settings)];
+	const temporary = field(true);
+	return [field(false), temporary, createMathNavigation(settings),
+		trackMathLiveEditorViews, onDemandEditing(settings, temporary)];
 };

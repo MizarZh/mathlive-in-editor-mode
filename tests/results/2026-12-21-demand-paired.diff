@@ -1,0 +1,39 @@
+--- tests/benchmark.py
++++ tests/paired.py
+@@ -14 +14 @@
+-    enable_plugin(cdp)
++
+@@ -17,2 +17,2 @@
+-        const leaves = app.workspace.getLeavesOfType("markdown");
+-        leaves[1].detach();
++        { const leaves = app.workspace.getLeavesOfType("markdown");
++        leaves[1]?.detach();
+@@ -20 +20 @@
+-        benchEditor.focus();
++        benchEditor.focus(); }
+@@ -24 +24 @@
+-    for size in (20, 100, 500, 2000):
++    for size in (2000,):
+@@ -80 +80 @@
+-    for size in (100, 500, 2000):
++    for size in (2000,):
+@@ -123,0 +124 @@
++    parser.add_argument("--baseline", type=Path, required=True)
+@@ -132,2 +133,15 @@
+-                benchmark(cdp)
+-                benchmark_demand(cdp)
++                enable_plugin(cdp)
++                plugin = vault / ".obsidian/plugins/mathlive-in-editor-mode"
++                for label in ("before", "after", "after", "before"):
++                    cdp.js('app.plugins.disablePlugin("mathlive-in-editor-mode")')
++                    path = args.baseline if label == "before" else PLUGIN_ROOT / "main.js"
++                    (plugin / "main.js").write_bytes(path.read_bytes())
++                    print(json.dumps({"label":label,"sha":hashlib.sha256(path.read_bytes()).hexdigest()}),flush=True)
++                    cdp.js("""(async () => {
++                        await app.plugins.enablePlugin("mathlive-in-editor-mode");
++                        const p=app.plugins.plugins["mathlive-in-editor-mode"];
++                        Object.assign(p.settings,{blockOnDemand:false,inlineOnDemand:false,inlinePanel:"below"});
++                        await p.saveSettings();
++                    })()""")
++                    benchmark(cdp)
++                    benchmark_demand(cdp)

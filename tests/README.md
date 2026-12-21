@@ -130,3 +130,60 @@ For each case the first load left the file untouched. Saving and reloading
 preserved the expected fields in both panes, MathJax visibility, and custom
 settings. An older installation without a settings file cannot be
 distinguished from a new installation.
+
+## On-demand selection benchmark (2026-12-21)
+
+Run `pnpm bench --obsidian <AppImage> --asar <asar>` after building each
+revision. Use the same benchmark script for both. On Linux with Obsidian
+1.15.1 and MathLive 0.111.4, compare 7dc8aac with the selection lookup change.
+Run order was before1, after1, after2, before2. See
+`results/2026-12-21-demand-*.jsonl` for bundle hashes and samples.
+
+With both equation types on demand and Below selected, alternate between
+two cursor positions or insert/delete a character with an explicit selection
+at the end of a mixed note. Discard six warmups and time 40 synchronous
+CodeMirror dispatches per action. Verify unchanged text, a rendered equation
+and no open field. This excludes deferred rendering and paint.
+
+Median / p95 in ms for 2,000 equations, including the persistent control.
+
+| Action | Before 1 | After 1 | After 2 | Before 2 |
+| --- | --- | --- | --- | --- |
+| Persistent start | 3.65 / 5.9 | 3.6 / 5.4 | 3.85 / 6 | 3.9 / 6.3 |
+| Persistent middle | 5.8 / 8.8 | 7.1 / 11.4 | 6.55 / 9.4 | 6.1 / 9 |
+| Persistent end | 5.65 / 8.2 | 6.95 / 10.2 | 6.4 / 9.2 | 6.05 / 7.6 |
+| cursor | 4.9 / 6.3 | 4.05 / 4.9 | 4.1 / 5.3 | 4.9 / 6.4 |
+| typing | 7.3 / 9.6 | 5.05 / 6.5 | 5.55 / 7.5 | 5.7 / 7.2 |
+
+Both standalone pairs showed slower persistent middle/end edits. A separate
+experiment moved the backward seek into a helper and restored the original
+persistent loop. Even the start control slowed to 6.4 ms under varying load.
+The experiment was discarded. See `2026-12-21-demand-split.{diff,jsonl}`
+for the change relative to the candidate and the raw run.
+
+For a same-window control, save the 7dc8aac bundle outside the vault, build
+the candidate and run the following from the checkout used for these results.
+Use only a trusted local baseline. The runner reloads the plugin in an isolated
+vault in before/after/after/before order, using only the 2,000-equation fixture.
+The first attempt stopped on a repeated JavaScript declaration before the first
+candidate measurement. The corrected runner scopes the declaration locally.
+
+```sh
+patch -o tests/paired.py tests/benchmark.py < tests/results/2026-12-21-demand-paired.diff
+python3 -B tests/paired.py --baseline "$baseline" --obsidian "$app" --asar "$asar"
+```
+
+Same-window medians in run order, in milliseconds (raw data in
+`2026-12-21-demand-paired.jsonl`).
+
+| Action | Before 1 | After 1 | After 2 | Before 2 |
+| --- | --- | --- | --- | --- |
+| Persistent start | 6.05 | 5.3 | 4.6 | 4.25 |
+| Persistent middle | 10.4 | 8.6 | 8.2 | 8.1 |
+| Persistent end | 10.5 | 7.7 | 7.0 | 6.95 |
+| Cursor | 5.9 | 4.4 | 4.9 | 5.4 |
+| Typing | 7.45 | 6.2 | 6.4 | 6.5 |
+
+On-demand cursor medians improved in every pair. Typing gains varied.
+Persistent controls drifted with run order. These measurements cannot
+rule out a persistent-mode regression or establish a general speedup.

@@ -48,6 +48,7 @@ function measure(view: EditorView, wrapper: HTMLElement, field: HTMLElement) {
 	let bottom = Math.max(anchor.top + gap, last.bottom);
 	let top = last.top;
 	for (const neighbor of formulas) {
+		if (neighbor === math) continue;
 		const rect = neighbor.getBoundingClientRect();
 		if (rect.top <= anchor.top && rect.bottom >= anchor.top) {
 			bottom = Math.max(bottom, rect.bottom);

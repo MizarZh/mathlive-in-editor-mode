@@ -68,6 +68,55 @@ def benchmark(cdp):
                                   samples_ms=[round(x, 3) for x in samples])), flush=True)
 
 
+def benchmark_demand(cdp):
+    """Measure real selection moves and typing at the end of a large note."""
+    cdp.js("""
+        (async () => {
+            const p = app.plugins.plugins["mathlive-in-editor-mode"];
+            Object.assign(p.settings, {blockOnDemand:true, inlineOnDemand:true, inlinePanel:"below"});
+            await p.saveSettings();
+        })()
+    """)
+    for size in (100, 500, 2000):
+        cdp.js(r"""
+            (() => {
+                const e = benchEditor;
+                window.benchDoc = "start\n" + "plain text $x$\n\n$$y$$\n\n".repeat(""" + str(size // 2) + r""") + "end";
+                e.setValue(benchDoc);
+                e.setCursor(e.lastLine(), 2);
+                e.scrollIntoView({from:e.getCursor(), to:e.getCursor()}, true);
+            })()
+        """)
+        time.sleep(1)
+        for action in ("cursor", "typing"):
+            samples = cdp.js("""
+                (async () => {
+                    const cm = benchEditor.cm, pos = benchDoc.length - 1;
+                    const samples = [];
+                    for (let i = 0; i < 46; i++) {
+                        const add = i % 2 === 0;
+                        const spec = {selection: {anchor: pos + Number(add)}};
+                        if (""" + json.dumps(action) + """ === "typing") {
+                            spec.changes = add ? {from:pos,insert:"a"} : {from:pos,to:pos+1};
+                        }
+                        const start = performance.now();
+                        cm.dispatch(spec);
+                        if (i >= 6) samples.push(performance.now() - start);
+                        await new Promise(resolve => setTimeout(resolve, 12));
+                    }
+                    if (benchEditor.getValue() !== benchDoc ||
+                        cm.contentDOM.querySelector("math-field") ||
+                        !cm.contentDOM.querySelector(".math")) throw Error("Unexpected editor state");
+                    return samples;
+                })()
+            """)
+            ordered = sorted(samples)
+            print(json.dumps(dict(formulas=size, position="end", mode="on-demand", action=action,
+                                  median_ms=round((ordered[19] + ordered[20]) / 2, 3),
+                                  p95_ms=round(ordered[37], 3),
+                                  samples_ms=[round(x, 3) for x in samples])), flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--obsidian", required=True, type=Path)
@@ -81,6 +130,7 @@ def main():
         with launch_obsidian(args.obsidian.resolve(), root, profile) as process:
             with connect(profile, process, vault) as cdp:
                 benchmark(cdp)
+                benchmark_demand(cdp)
 
 
 if __name__ == "__main__":

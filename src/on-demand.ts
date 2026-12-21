@@ -1,8 +1,8 @@
 import { InlinePlacement, panelPosition } from "./inline-placement";
 import { getDisplayMode } from "./display-mode";
-import { EditorSelection, StateEffect } from "@codemirror/state";
+import { EditorSelection, StateEffect, type StateField } from "@codemirror/state";
 import { setIcon } from "obsidian";
-import { EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
+import { type DecorationSet, EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import type { MathfieldElement } from "mathlive";
 import type { MathLiveEditorModePluginSettings } from "./settings-model";
 
@@ -10,7 +10,7 @@ import type { MathLiveEditorModePluginSettings } from "./settings-model";
 // selection. null dismisses the editor without changing the document.
 export const showEquation = StateEffect.define<number | null>();
 
-export function onDemandEditing(settings: MathLiveEditorModePluginSettings) {
+export function onDemandEditing(settings: MathLiveEditorModePluginSettings, temporary: StateField<DecorationSet>) {
 	return ViewPlugin.fromClass(class {
 		private generation = 0;
 		private placement?: InlinePlacement;
@@ -75,7 +75,8 @@ export function onDemandEditing(settings: MathLiveEditorModePluginSettings) {
 		};
 
 		update(update: ViewUpdate) {
-			if (panelPosition(settings)) {
+			const active = update.state.field(temporary);
+			if (active.size && panelPosition(settings) && active.iter().value?.spec.widget?.isInline) {
 				this.placement ??= new InlinePlacement(this.view);
 				this.placement.schedule();
 			} else if (this.placement) {
@@ -87,7 +88,7 @@ export function onDemandEditing(settings: MathLiveEditorModePluginSettings) {
 
 		private scroll = () => {
 			this.hideButton();
-			this.placement?.schedule();
+			if (panelPosition(settings) === "floating") this.placement?.schedule();
 		};
 
 		constructor(private view: EditorView) {

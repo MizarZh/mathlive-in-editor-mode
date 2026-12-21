@@ -7,6 +7,10 @@
 - Choose **Start** or **Center** for block equations in MathLive.
 - Try **Below** or **Floating** for on-demand inline equations. Both keep the field aligned with the formula on wrapped lines.
 
+### Improved
+
+- On-demand editing now looks for equations near the selection and skips panel measurements when no inline editor is open.
+
 ## 0.5.0
 
 ### Added

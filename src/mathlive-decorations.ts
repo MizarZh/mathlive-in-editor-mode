@@ -23,14 +23,25 @@ export function buildMathLiveDecorations(
 	const block = matches(getDisplayMode(settings, "block"));
 	if (!inline && !block) return Decoration.none;
 
-	// Always consult the new parse: fences, delimiters and background parsing
-	// can change which formulas exist far outside the edited line.
+	// Temporary fields only need the delimiter pair around the selection.
+	// Walk back from the preceding token (including gaps such as blank lines
+	// inside a block). A closer before the selection rules out a match.
+	const cursor = syntaxTree(state).cursor();
+	if (target) {
+		if (!cursor.childBefore(target.from)) return Decoration.none;
+		while (cursor.childBefore(target.from)) { /* descend to the preceding leaf */ }
+		while (!cursor.name.includes("formatting-math-begin")) {
+			if (cursor.name.includes("formatting-math-end") || !cursor.prev()) return Decoration.none;
+		}
+	}
+
+	// Persistent fields must still follow the complete parse, since changing a
+	// fence or a delimiter can affect other lines.
 	const old = previous.iter();
 	const builder = new RangeSetBuilder<Decoration>();
 	let unchanged = true;
 	let begin = -1;
 	let isInline = false;
-	const cursor = syntaxTree(state).cursor();
 	do {
 		const name = cursor.name;
 		if (name.includes("formatting-math-begin")) {
@@ -44,9 +55,12 @@ export function buildMathLiveDecorations(
 		begin = -1;
 		if (target) {
 			if (from > target.from) break;
-			if (target.to > to) continue;
+			if (target.to > to) return Decoration.none;
 		}
-		if (isInline ? !inline : !block) continue;
+		if (isInline ? !inline : !block) {
+			if (target) return Decoration.none;
+			continue;
+		}
 
 		// Reuse only at identical source coordinates. A block's side depends
 		// on the character following its closing delimiter.
@@ -54,6 +68,7 @@ export function buildMathLiveDecorations(
 		if (unchanged && old.value && widget && widget.isInline === isInline &&
 			widget.config.from === from && widget.config.to === to &&
 			(isInline ? to : to + 2) < firstChange) {
+			if (target) return previous;
 			builder.add(old.from, old.to, old.value);
 			old.next();
 			continue;

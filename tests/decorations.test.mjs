@@ -24,7 +24,7 @@ const trees = new WeakMap();
 function syntaxTree(state) {
 	if (!trees.has(state)) {
 		const tokens = [{ name: "Document", from: 0 }];
-		for (const match of state.doc.toString().matchAll(/([$]{1,2})([^$\n]*)\1/g)) {
+		for (const match of state.doc.toString().matchAll(/([$]{1,2})([^$]*)\1/g)) {
 			const delimiter = match[1];
 			tokens.push(
 				{ name: "formatting-math-begin" + (delimiter === "$$" ? "_math-block" : ""), from: match.index },
@@ -33,7 +33,17 @@ function syntaxTree(state) {
 		}
 		trees.set(state, { cursor() {
 			let i = 0;
-			return { ...tokens[0], next() {
+			return { ...tokens[0], childBefore(pos) {
+				if (i !== 0) return false;
+				i = tokens.findLastIndex(t => t.from < pos);
+				if (i <= 0) return false;
+				Object.assign(this, tokens[i]);
+				return true;
+			}, prev() {
+				if (!i) return false;
+				Object.assign(this, tokens[--i]);
+				return true;
+			}, next() {
 				if (++i === tokens.length) return false;
 				Object.assign(this, tokens[i]);
 				return true;
@@ -187,4 +197,30 @@ test("panel placement is limited to on-demand inline fields", () => {
 		setDisplayMode(settings, "inline", "demand");
 		assert.equal(panelPosition(settings), panel);
 	}
+});
+
+test("on-demand selection stays inside one delimiter pair, including multiline blocks", () => {
+	const doc = "$x$ ".repeat(2000) + "$abc$ and $$\na+b\n$$ end";
+	const extensions = mathliveListFieldWrapper({ display: true, inlineDisplay: true,
+		blockDisplay: true, inlineOnDemand: true, blockOnDemand: true, inlineWidgetPosition: "left" }, {});
+	let state = EditorState.create({ doc, extensions });
+	const select = (anchor, head = anchor) => {
+		state = state.update({ selection: { anchor, head } }).state;
+		const field = state.field(extensions[1]);
+		assert.ok(field.size <= 1);
+		const config = field.iter().value?.spec.widget.config;
+		return config && state.sliceDoc(config.from, config.to);
+	};
+	const start = doc.indexOf("abc");
+	const block = doc.indexOf("a+b");
+	assert.equal(select(start - 1), undefined);
+	assert.equal(select(start), "abc");
+	assert.equal(select(start + 3, start), "abc");
+	assert.equal(select(start + 4), undefined);
+	assert.equal(select(start, block), undefined);
+	assert.equal(select(block - 2), undefined);
+	assert.equal(select(block - 1, block + 4), "\na+b\n");
+	assert.equal(select(block + 4), "\na+b\n");
+	assert.equal(select(block + 5), undefined);
+	assert.equal(select(doc.length), undefined);
 });

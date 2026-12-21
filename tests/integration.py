@@ -470,24 +470,47 @@ def verify_vertical_navigation(cdp):
             })()
         """)
 
-    for formula in (r"\frac{abc}{def}", r"\begin{matrix}ab&cd\\ef&gh\end{matrix}"):
-        note = load(formula)
-        top = arrow("Down")
-        bottom = arrow("Down")
-        check_equal("top row", top[0], "field")
-        check_equal("bottom row", bottom[0], "field")
-        rows = ("abc", "def") if "frac" in formula else ("abcd", "efgh")
-        if top[2] not in set(rows[0]) or bottom[2] not in set(rows[1]):
-            raise AssertionError(f"Expected two distinct rows in {formula}: {top}, {bottom}")
-        below = arrow("Down")
-        check_equal("exit below", below[:2], ["editor", 2])
-        check_equal("enter from below", arrow("Up"), bottom)
-        check_equal("return to first row", arrow("Up"), top)
-        above = arrow("Up")
-        check_equal("exit above", above[:2], ["editor", 1])
-        if abs(above[2] - 3) > 1 or abs(below[2] - 3) > 1:
-            raise AssertionError(f"Column drift: {above}, {below}")
-        check_equal("navigation must preserve Markdown", cdp.js("navEditor.getValue()"), note)
+    def alignment(mode):
+        cdp.js(f"""
+            (async () => {{
+                const plugin = app.plugins.plugins["mathlive-in-editor-mode"];
+                plugin.settings.blockAlignment = "{mode}";
+                await plugin.saveSettings();
+            }})()
+        """)
+
+    check_equal("Default block alignment", cdp.js(
+        'app.plugins.plugins["mathlive-in-editor-mode"].settings.blockAlignment'), "start")
+    for mode in ("start", "center"):
+        alignment(mode)
+        for formula in (r"\frac{abc}{def}", r"\begin{matrix}ab&cd\\ef&gh\end{matrix}"):
+            note = load(formula)
+            position = cdp.js("""
+                (() => {
+                    const frame = navField.getBoundingClientRect();
+                    const formula = navField.shadowRoot.querySelector(".ML__latex").getBoundingClientRect();
+                    if (Math.abs((formula.left + formula.right - frame.left - frame.right) / 2) < 2)
+                        return "center";
+                    return formula.left - frame.left < 14 ? "start" : "unexpected";
+                })()
+            """)
+            check_equal("Block alignment", position, mode)
+            top = arrow("Down")
+            bottom = arrow("Down")
+            check_equal("top row", top[0], "field")
+            check_equal("bottom row", bottom[0], "field")
+            rows = ("abc", "def") if "frac" in formula else ("abcd", "efgh")
+            if top[2] not in set(rows[0]) or bottom[2] not in set(rows[1]):
+                raise AssertionError(f"Expected two distinct rows in {formula}: {top}, {bottom}")
+            below = arrow("Down")
+            check_equal("exit below", below[:2], ["editor", 2])
+            check_equal("enter from below", arrow("Up"), bottom)
+            check_equal("return to first row", arrow("Up"), top)
+            above = arrow("Up")
+            check_equal("exit above", above[:2], ["editor", 1])
+            if abs(above[2] - 3) > 1 or abs(below[2] - 3) > 1:
+                raise AssertionError(f"Column drift: {above}, {below}")
+            check_equal("navigation must preserve Markdown", cdp.js("navEditor.getValue()"), note)
 
     load("abcdef", line=0, column=4)
     check_equal("reveal folded source", arrow("Down")[:2], ["editor", 1])
@@ -512,7 +535,8 @@ def verify_vertical_navigation(cdp):
     load("abcdef", line=2, column=0)
     check_equal("enter from right", arrow("Left")[:2], ["field", 6])
     check_equal("exit to right", arrow("Right"), ["editor", 2, 0])
-    print("PASS: Vertical navigation, fractions, matrices, wrapping and horizontal entry.")
+    alignment("start")
+    print("PASS: Start/Center alignment, vertical navigation, fractions, matrices, wrapping and horizontal entry.")
 
 
 def verify_settings_preview(cdp):

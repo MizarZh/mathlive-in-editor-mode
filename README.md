@@ -48,6 +48,10 @@ source. Click outside to dismiss the temporary field. Always-visible fields
 stay in place. Rendered callouts keep their own previews and do not support
 click-to-edit.
 
+Under **Block equations → Alignment**, choose **Start** (the default) or
+**Center**. Center aligns the expression with the middle of the entire field
+and keeps the buttons on the right. The MathJax preview is unchanged.
+
 Under **Inline equations → On demand**, **Field position** offers two
 experimental layouts in addition to Left and Right. **Below** makes room
 under the equation’s visual row, even in a wrapped paragraph. **Floating**

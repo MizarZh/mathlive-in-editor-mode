@@ -47,6 +47,16 @@ export class MathLiveEditorModeSettingsTab extends PluginSettingTab {
 
 		if (kind === "block") {
 			new Setting(this.containerEl)
+				.setName("Alignment")
+				.setDesc("Align the equation inside the MathLive field.")
+				.addDropdown(dropdown => dropdown.addOptions({ start: "Start", center: "Center" })
+					.setValue(settings.blockAlignment).onChange(async value => {
+						if (value !== "start" && value !== "center") return;
+						settings.blockAlignment = value;
+						await this.plugin.saveSettings();
+					}));
+
+			new Setting(this.containerEl)
 				.setName("Preserve block equation formatting")
 				.setDesc("Keep spaces and line breaks just inside $$, including indentation. MathLive may reformat the formula itself.")
 				.addToggle(toggle => toggle.setValue(settings.preserveBlockFormat)

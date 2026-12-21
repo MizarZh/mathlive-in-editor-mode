@@ -278,6 +278,7 @@ export class MathLiveWidget extends WidgetType {
 		if (panel) div.dataset.panel = panel;
 		else delete div.dataset.panel;
 		div.classList.toggle("inline", this.isInline);
+		div.classList.toggle("mathlive-centered", !this.isInline && this.settings.blockAlignment === "center");
 		div.classList.toggle("hidden", mode === "native" || mode === "hidden");
 		div.classList.toggle("mathlive-temporary", mode === "demand");
 		this.changeCSSClass(this.isInline ? this.settings.inlineKeyboardIcon : this.settings.blockKeyboardIcon,

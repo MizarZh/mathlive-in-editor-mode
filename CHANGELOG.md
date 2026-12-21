@@ -4,6 +4,7 @@
 
 ### Added
 
+- Choose **Start** or **Center** for block equations in MathLive.
 - Try **Below** or **Floating** for on-demand inline equations. Both keep the field aligned with the formula on wrapped lines.
 
 ## 0.5.0

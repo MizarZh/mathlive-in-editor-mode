@@ -27,6 +27,7 @@ export interface MathLiveEditorModePluginSettings {
 	blockOnDemand: boolean;
 	inlineOnDemand: boolean;
 	blockDisplay: boolean;
+	blockAlignment: "start" | "center";
 	hideMathJaxBlock: boolean;
 	blockMenuIcon: boolean;
 	blockKeyboardIcon: boolean;
@@ -52,6 +53,7 @@ export const DEFAULT_SETTINGS: MathLiveEditorModePluginSettings = {
 	blockOnDemand: false,
 	inlineOnDemand: false,
 	blockDisplay: true,
+	blockAlignment: "start",
 	hideMathJaxBlock: false,
 	blockMenuIcon: true,
 	blockKeyboardIcon: true,

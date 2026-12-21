@@ -29,12 +29,31 @@ function stackedOffset(field: MathfieldElement, x: number, down: boolean): numbe
 	return stops.reduce((best, stop) => distance(stop) < distance(best) ? stop : best).offset;
 }
 
+// A column in the empty left margin of a centered block is relative to
+// the expression. Remember that origin for the trip back to Markdown.
+const relativeEntry = new WeakSet<MathfieldElement>();
+
+function expressionInset(field: MathfieldElement) {
+	const container = field.shadowRoot?.querySelector('[part="container"]');
+	const content = field.shadowRoot?.querySelector('[part="content"]');
+	if (!container || !content) return 0;
+	const padding = parseFloat(getComputedStyle(container).paddingLeft) || 0;
+	return Math.max(0, content.getBoundingClientRect().left - container.getBoundingClientRect().left - padding);
+}
+
 // Measure before focus changes which source lines Obsidian renders.
 export function enterBlock(view: EditorView, field: MathfieldElement, down: boolean): boolean {
-	const x = editorGoalX(view);
+	let x = editorGoalX(view);
+	relativeEntry.delete(field);
 	const bounds = field.shadowRoot?.querySelector(".ML__latex")?.getBoundingClientRect();
 	let offset = down ? 0 : field.lastOffset;
 	if (x !== undefined && bounds?.width && bounds.height) {
+		const inset = field.parentElement?.classList.contains("mathlive-centered") ? expressionInset(field) : 0;
+		if (x < bounds.left && inset > 0) {
+			relativeEntry.add(field);
+			field.addEventListener("blur", () => relativeEntry.delete(field), { once: true });
+			x += inset;
+		}
 		const clamped = Math.max(bounds.left, Math.min(bounds.right, x));
 		const y = bounds.top + bounds.height * (down ? 0.2 : 0.8);
 		const hit = stackedOffset(field, clamped, down) ?? field.getOffsetFromPoint(x, y);
@@ -47,7 +66,11 @@ export function enterBlock(view: EditorView, field: MathfieldElement, down: bool
 
 export function fieldCaretX(field: MathfieldElement): number | undefined {
 	const caret = field.shadowRoot?.querySelector(".ML__caret, .ML__text-caret, .ML__latex-caret");
-	return caret?.getBoundingClientRect().left ?? field.getElementInfo(field.position)?.bounds?.right;
+	const x = caret?.getBoundingClientRect().left ?? field.getElementInfo(field.position)?.bounds?.right;
+	if (relativeEntry.delete(field) && x !== undefined) {
+		return x - expressionInset(field);
+	}
+	return x;
 }
 
 // The source may still be folded until CodeMirror regains focus. Resolve the

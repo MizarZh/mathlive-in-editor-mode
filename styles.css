@@ -513,3 +513,20 @@ math-field.hide-menu::part(menu-toggle) {
 .obsidian-mathlive-codemirror-wrapper.inline[data-panel="floating"] > math-field {
 	box-shadow: var(--shadow-s), var(--shadow-l);
 }
+
+/* Equal side tracks center the expression in the whole block. The toolbar
+   retains its width when a long equation needs the remaining space. */
+.obsidian-mathlive-codemirror-wrapper.mathlive-centered > math-field::part(container) {
+	display: inline-grid;
+	vertical-align: middle;
+	grid-template-columns: minmax(0, 1fr) minmax(0, max-content) minmax(max-content, 1fr);
+	justify-items: end;
+	align-items: center;
+}
+.obsidian-mathlive-codemirror-wrapper.mathlive-centered > math-field::part(content) {
+	grid-column: 2;
+	min-width: 0;
+	width: 100%;
+	box-sizing: border-box;
+	justify-content: safe center;
+}

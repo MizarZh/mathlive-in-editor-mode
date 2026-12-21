@@ -9,6 +9,7 @@
 
 ### Improved
 
+- In always-visible mode, edits in long notes skip scanning earlier equations when Obsidian reuses their syntax tree nodes.
 - On-demand editing now looks for equations near the selection and skips panel measurements when no inline editor is open.
 
 ## 0.5.0

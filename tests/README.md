@@ -187,3 +187,106 @@ Same-window medians in run order, in milliseconds (raw data in
 On-demand cursor medians improved in every pair. Typing gains varied.
 Persistent controls drifted with run order. These measurements cannot
 rule out a persistent-mode regression or establish a general speedup.
+
+## Persistent fields (2026-12-21)
+
+Linux, Node 22.23.4, Obsidian 1.15.1, MathLive 0.111.4, Xvfb. See
+`results/2026-12-21-persistent-*` for run IDs, raw samples and replay patches.
+For **dispatch**, use the same single-pane 2,000-equation fixture and the
+30-edit protocol above. Reload builds in mirrored order in one window.
+The fixture checks visible field ranges and the final document after each batch.
+
+| Median ms | 7dc8aac | 9e9c837 | Candidate | Candidate | 9e9c837 | 7dc8aac |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Start | 5.85 | 4.85 | 4.80 | 4.65 | 4.55 | 4.00 |
+| Middle | 7.60 | 7.90 | 7.55 | 7.10 | 7.25 | 7.45 |
+| End | 7.20 | 7.25 | 6.85 | 7.20 | 7.60 | 7.20 |
+
+**Profile** timed 9e9c837's decoration build inside dispatch. In the last edit
+at each position the parsed tree covered 2,160, 13,621 and 23,009 characters
+with 187, 1,184 and 2,000 fields. Median build times were 0.2, 0.5 and 0.6 ms.
+The JSON arrays contain position, upper median, and the last edit's dispatch
+time, build time, field count, tree length, child count, first child type and
+length, and first/last child identity checks.
+
+**Build** isolates the decoration function. In each position all three
+implementations receive the same old and new editor states for a single
+insertion. Rotate order, warm up for six rounds and keep 18 rounds of ten
+calls each, preparing independent old sets outside the timer. Array order
+is 7dc8aac, 9e9c837, candidate. Median milliseconds per call follow.
+
+| Position | 7dc8aac | 9e9c837 | Candidate |
+| --- | ---: | ---: | ---: |
+| Start | 0.260 | 0.315 | 0.310 |
+| Middle | 0.475 | 0.450 | 0.245 |
+| End | 0.620 | 0.660 | 0.170 |
+
+The earlier standalone slowdown did not repeat at its previous magnitude.
+Even the same build changed across runs. The isolated code difference at
+the end is small relative to the prior dispatch gap. Background parse
+extent and run order vary, so these tests cannot assign a single cause.
+Only matching parser nodes at the same offsets are skipped. Cost still
+depends on how much the parser replaces and how many widgets remain.
+
+### Replay
+
+Use a disposable copy of this checkout with dependencies installed.
+Prepare trusted production bundles of 7dc8aac and 9e9c837 at `../before.js`
+and `../prev.js` respectively. Generate paired.py as above. Set app and
+asar to the local AppImage and archive paths.
+
+```sh
+for run in persist probe profilebench; do
+  patch -o tests/$run.py tests/paired.py < tests/results/2026-12-21-persistent-$run.diff
+done
+node esbuild.config.mjs production
+python3 -B tests/persist.py --baseline ../prev.js --obsidian "$app" --asar "$asar"
+```
+
+For the isolated build run, put the src trees of 7dc8aac and 9e9c837 in
+oldsrc/ and prevsrc/ alongside src/. Append this temporary probe to src/main.ts
+in the disposable copy, rebuild with the same esbuild command and run probe.py
+with the same arguments. Keep instrumented bundles out of the development vault.
+
+```ts
+import {buildMathLiveDecorations as origBuild} from "../oldsrc/mathlive-decorations";
+import {buildMathLiveDecorations as prevBuild} from "../prevsrc/mathlive-decorations";
+import {buildMathLiveDecorations as newBuild} from "./mathlive-decorations";
+import {syntaxTree as profileTree} from "@codemirror/language";
+globalThis.probe = (cm,pos,settings) => {
+ const a=cm.state, b=a.update({changes:{from:pos,insert:"a"}}).state;
+ const fns=[origBuild,prevBuild,newBuild];
+ const sets=fns.map(fn=>fn(a,settings,{}));
+ const tree=profileTree(b);
+ const rows=[[],[],[]];
+ for(let i=0;i<24;i++) for(let j=0;j<3;j++){
+  const n=(i+j)%3,fn=fns[n],inputs=Array.from({length:10},()=>fn(a,settings,{})),t=performance.now();
+  let result;
+  for(let k=0;k<10;k++)result=fn(b,settings,{},inputs[k],pos);
+  const elapsed=(performance.now()-t)/10;
+  if(i>=6) rows[n].push(+elapsed.toFixed(3));
+  if(result.size!==sets[n].size && tree.length===a.doc.length+1) throw Error("unexpected count");
+ }
+ return {length:tree.length,count:sets[0].size,samples:rows}
+}
+```
+
+For the profile run, use a clean 9e9c837 copy and apply the instrumentation
+below with Python before bundling. Run profilebench.py with the same arguments.
+
+```python
+from pathlib import Path
+p=Path("src/mathlive-plugin.ts")
+s=p.read_text().replace("return buildMathLiveDecorations(transaction.state", """const t=performance.now()
+            const out=buildMathLiveDecorations(transaction.state""").replace("oldState, firstChange);","""oldState, firstChange);
+            const end=performance.now();
+            const tree=syntaxTree(transaction.state);
+            const prev=syntaxTree(transaction.startState);
+            if(transaction.docChanged) globalThis.stats=[end-t, out.size,tree.length,tree.children.length,tree.children[0]?.constructor.name,tree.children[0]?.length,tree.children[0]===prev.children[0],tree.children.at(-1)===prev.children.at(-1)]
+            return out;""")
+p.write_text(s)
+```
+
+Integration run preg stopped during mixed-mode settings save with CDP
+"Promise was collected". A fresh disposable vault (preg2) passed the full
+suite on the same candidate bundle, including the mixed-mode check.

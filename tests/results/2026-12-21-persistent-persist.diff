@@ -1,0 +1,10 @@
+--- tests/paired.py
++++ tests/persist.py
+@@ -135 +135 @@
+-                for label in ("before", "after", "after", "before"):
++                for label in ("old", "before", "after", "after", "before", "old"):
+@@ -137 +137 @@
+-                    path = args.baseline if label == "before" else PLUGIN_ROOT / "main.js"
++                    path = Path("../before.js") if label=="old" else args.baseline if label == "before" else PLUGIN_ROOT / "main.js"
+@@ -147 +146,0 @@
+-                    benchmark_demand(cdp)

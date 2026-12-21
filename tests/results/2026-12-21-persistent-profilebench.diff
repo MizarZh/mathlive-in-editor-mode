@@ -1,0 +1,19 @@
+--- tests/paired.py
++++ tests/profilebench.py
+@@ -45,0 +46 @@
++            details=[]
+@@ -54 +55 @@
+-                        return performance.now() - start;
++                        return [performance.now() - start, ...stats];
+@@ -58 +59 @@
+-                    samples.append(elapsed)
++                    samples.append(elapsed[0]); details.append(elapsed)
+@@ -63,0 +65 @@
++            print(json.dumps([location,sorted(x[1] for x in details)[15],details[-1]]),flush=True)
+@@ -112,0 +115 @@
++            print(json.dumps([location,sorted(x[1] for x in details)[15],details[-1]]),flush=True)
+@@ -135 +138 @@
+-                for label in ("before", "after", "after", "before"):
++                for label in ("after",):
+@@ -147 +149,0 @@
+-                    benchmark_demand(cdp)

@@ -1,0 +1,36 @@
+--- tests/paired.py
++++ tests/probe.py
+@@ -45,25 +45 @@
+-            samples = []
+-            for i in range(36):
+-                elapsed = cdp.js("""
+-                    (() => {
+-                        const cm = benchEditor.cm, pos = benchPos;
+-                        const add = cm.state.doc.length === benchDoc.length;
+-                        const changes = add ? {from: pos, insert: "a"} : {from: pos, to: pos + 1};
+-                        const start = performance.now();
+-                        cm.dispatch({changes});
+-                        return performance.now() - start;
+-                    })()
+-                """)
+-                if i >= 6:
+-                    samples.append(elapsed)
+-                time.sleep(0.012)
+-            if not cdp.js("""benchEditor.getValue() === benchDoc && benchEditor.cm.contentDOM.querySelector("math-field") !== null &&
+-                [...benchEditor.cm.contentDOM.querySelectorAll("math-field")].every(
+-                    m => m.isConnected && m.value === benchDoc.slice(+m.dataset.from, +m.dataset.to))"""):
+-                raise AssertionError(f"Source or field mismatch at {size} / {location}")
+-            ordered = sorted(samples)
+-            print(json.dumps(dict(formulas=size, position=location,
+-                                  median_ms=round((ordered[14] + ordered[15]) / 2, 3),
+-                                  p95_ms=round(ordered[28], 3),
+-                                  samples_ms=[round(x, 3) for x in samples])), flush=True)
+-
++            print(json.dumps([location,cdp.js('probe(benchEditor.cm,benchPos,app.plugins.plugins["mathlive-in-editor-mode"].settings)')]),flush=True)
+@@ -112,0 +89 @@
++            print(json.dumps([location,sorted(x[1] for x in details)[15],details[-1]]),flush=True)
+@@ -135 +112 @@
+-                for label in ("before", "after", "after", "before"):
++                for label in ("after",):
+@@ -147 +123,0 @@
+-                    benchmark_demand(cdp)

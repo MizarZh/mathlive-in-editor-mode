@@ -8,6 +8,25 @@ import { getMathNavigationPositions } from "./math-boundaries";
 import { MathLiveWidget } from "./mathlive-widget";
 import type { Global, MathLiveEditorModePluginSettings } from "./settings-model";
 
+// Only trust a prefix when the exact same parser nodes supplied its widgets.
+// Mapped decorations from MathLive input may not reflect a complete parse.
+type Parse = ReturnType<typeof syntaxTree>;
+const parsedSets = new WeakMap<DecorationSet, Parse>();
+
+function sharedPrefix(tree: Parse, previous: Parse | undefined, limit: number) {
+	if (!previous || !tree.children || tree.type !== previous.type) return 0;
+	let end = 0;
+	for (let i = 0; i < tree.children.length; i++) {
+		const start = tree.positions[i];
+		const child = tree.children[i];
+		if (!child || start === undefined) break;
+		if (start >= limit || start !== previous.positions[i] ||
+			tree.children[i] !== previous.children[i]) break;
+		end = Math.min(limit, start + child.length);
+	}
+	return end;
+}
+
 export function buildMathLiveDecorations(
 	state: EditorState,
 	settings: MathLiveEditorModePluginSettings,
@@ -26,7 +45,8 @@ export function buildMathLiveDecorations(
 	// Temporary fields only need the delimiter pair around the selection.
 	// Walk back from the preceding token (including gaps such as blank lines
 	// inside a block). A closer before the selection rules out a match.
-	const cursor = syntaxTree(state).cursor();
+	const tree = syntaxTree(state);
+	const cursor = tree.cursor();
 	if (target) {
 		if (!cursor.childBefore(target.from)) return Decoration.none;
 		while (cursor.childBefore(target.from)) { /* descend to the preceding leaf */ }
@@ -37,8 +57,23 @@ export function buildMathLiveDecorations(
 
 	// Persistent fields must still follow the complete parse, since changing a
 	// fence or a delimiter can affect other lines.
+	let resume = 0;
+	if (!target && previous.size) {
+		const end = sharedPrefix(tree, parsedSets.get(previous), firstChange);
+		// Resume at an opener, never in the middle of a multiline equation.
+		// Leave room for a block's closing delimiter and its following character.
+		if (end > 3 && cursor.childBefore(end - 2)) {
+			while (cursor.childBefore(end - 2)) { /* descend */ }
+			while (!cursor.name.includes("formatting-math-begin") && cursor.prev()) { /* seek */ }
+			resume = cursor.from;
+		}
+	}
 	const old = previous.iter();
 	const builder = new RangeSetBuilder<Decoration>();
+	while (old.value && old.value.spec.widget.config.to < resume) {
+		builder.add(old.from, old.to, old.value);
+		old.next();
+	}
 	let unchanged = true;
 	let begin = -1;
 	let isInline = false;
@@ -86,5 +121,7 @@ export function buildMathLiveDecorations(
 		if (target) break;
 	} while (cursor.next());
 
-	return unchanged && !old.value ? previous : builder.finish();
+	const result = unchanged && !old.value ? previous : builder.finish();
+	if (!target && result.size) parsedSets.set(result, tree);
+	return result;
 }

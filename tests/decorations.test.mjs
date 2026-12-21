@@ -21,6 +21,10 @@ const { outputFiles } = buildSync({
 const require = createRequire(import.meta.url);
 const { EditorState } = require("@codemirror/state");
 const trees = new WeakMap();
+// Model immutable parser chunks that can end inside a multiline equation.
+const sharedText = "$x$ ".repeat(500) + "$$\na+b";
+const sharedChunk = { length: sharedText.length };
+let visited = 0;
 function syntaxTree(state) {
 	if (!trees.has(state)) {
 		const tokens = [{ name: "Document", from: 0 }];
@@ -31,7 +35,8 @@ function syntaxTree(state) {
 				{ name: "formatting-math-end", from: match.index + match[0].length - delimiter.length },
 			);
 		}
-		trees.set(state, { cursor() {
+		const children = state.doc.toString().startsWith(sharedText) ? [sharedChunk] : [];
+		trees.set(state, { children, positions: [0], cursor() {
 			let i = 0;
 			return { ...tokens[0], childBefore(pos) {
 				if (i !== 0) return false;
@@ -44,6 +49,7 @@ function syntaxTree(state) {
 				Object.assign(this, tokens[--i]);
 				return true;
 			}, next() {
+				visited++;
 				if (++i === tokens.length) return false;
 				Object.assign(this, tokens[i]);
 				return true;
@@ -224,3 +230,23 @@ test("on-demand selection stays inside one delimiter pair, including multiline b
 	assert.equal(select(block + 5), undefined);
 	assert.equal(select(doc.length), undefined);
 });
+
+for (const side of ["left", "right"]) {
+	test("persistent prefix reuse with a split block and " + side + " inline fields", () => {
+		const doc = sharedText + "\n$$\n$z$";
+		const settings = { display: true, inlineDisplay: true, blockDisplay: true, inlineWidgetPosition: side };
+		const extensions = mathliveListFieldWrapper(settings, {});
+		const state = EditorState.create({ doc, extensions });
+		visited = 0;
+		const changed = state.update({ changes: { from: sharedText.length, insert: "+c" } }).state;
+		const fields = changed.field(extensions[0]);
+		assert.equal(fields.size, 502);
+		assert.ok(visited < 12, "unchanged prefix was scanned again");
+		assert.equal(fields.iter(2000).value.spec.widget.equation, "\na+b+c\n");
+
+		const f = fixture(doc, { inlineWidgetPosition: side });
+		f.update({ changes: { from: sharedText.length + 1, insert: "extra\n" } });
+		f.update({ changes: { from: sharedText.length + 9, insert: " text" } });
+		f.update({ changes: { from: 1, to: 2, insert: "new" } });
+	});
+}

@@ -236,6 +236,25 @@ def enable_plugin(cdp):
     wait_until("MathLive registration", lambda: cdp.js('!!customElements.get("math-field")'))
 
 
+def activate_preview(cdp, editor, index, name):
+    point = wait_until(f"{editor} preview {index}", lambda: cdp.js(f"""
+        (() => {{
+            const root = {editor}.cm.contentDOM;
+            const preview = root.querySelectorAll(".obsidian-mathlive-codemirror-wrapper > .stat")[{index}];
+            const r = preview?.querySelector(".expr")?.getBoundingClientRect();
+            if (!r?.width || !r.height) return null;
+            if (!preview.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))) return null;
+            window.clickedWrapper = preview.parentElement;
+            return [r.left + r.width / 2, r.top + r.height / 2];
+        }})()
+    """))
+    cdp.click(*point)
+    wait_until(f"{name} focus after click", lambda: cdp.js(f"""
+        window.{name} = clickedWrapper.querySelector("math-field");
+        !!{name} && document.activeElement === {name} && !clickedWrapper.querySelector(".stat")
+    """))
+
+
 def replay(cdp, vault):
     cdp.call("Page.bringToFront")
     enable_plugin(cdp)
@@ -250,16 +269,7 @@ def replay(cdp, vault):
             replayEditor.setCursor(2, 0);
         """)
         time.sleep(0.35)
-        x, y = wait_until(f"block MathLive field in pane {pane + 1}", lambda: cdp.js("""
-            (() => {
-                const field = replayEditor.cm.contentDOM.querySelectorAll("math-field")[1];
-                if (!field?.getBoundingClientRect().width) return null;
-                window.replayField = field;
-                const rect = field.getBoundingClientRect();
-                return [rect.x + 22, rect.y + rect.height / 2];
-            })()
-        """))
-        cdp.click(x, y)
+        activate_preview(cdp, "replayEditor", 1, "replayField")
         time.sleep(0.3)
         check_equal(f"Round {round_number} formula focus after click", cdp.js(
             'replayField.executeCommand("selectAll"); document.activeElement === replayField'
@@ -293,25 +303,33 @@ def replay(cdp, vault):
     cdp.call("Page.reload")
     time.sleep(2.5)
     verify_vault(cdp, vault)
+    wait_until("both editors populated after reload", lambda: cdp.js(
+        'app.workspace.getLeavesOfType("markdown").every(leaf => leaf.view.editor.getValue().length > 0)'))
+    cdp.call("Page.bringToFront")
+    cdp.js("app.workspace.leftSplit.collapse(); void 0")
+    time.sleep(.6)
     verify_document(cdp, vault, "After reload")
 
 
 def verify_display_settings(cdp):
+    cdp.js('window.displayEditor = app.workspace.getLeavesOfType("markdown")[0].view.editor; void 0')
+    activate_preview(cdp, "displayEditor", 1, "displayBlock")
     result = cdp.js("""
         (async () => {
             const plugin = app.plugins.plugins["mathlive-in-editor-mode"];
             const editor = app.workspace.getLeavesOfType("markdown")[0].view.editor;
             const results = [];
             // MathLive hides its own menu when a theme disables text selection.
-            const block = editor.cm.contentDOM.querySelectorAll("math-field")[1];
+            const block = displayBlock;
             block.style.userSelect = "none";
             block.focus();
             await new Promise(resolve => setTimeout(resolve, 200));
-            block.blur();
-            await new Promise(resolve => setTimeout(resolve, 200));
+
             if (!block.shadowRoot.querySelector('[part~="menu-toggle"]')?.getBoundingClientRect().width) {
                 throw new Error("Enabled block menu is hidden");
             }
+            block.blur();
+            await new Promise(resolve => setTimeout(resolve, 350));
             for (const change of [
                 {blockMenuIcon: false}, {blockMenuIcon: true}, {display: false},
                 {display: true, inlineDisplay: false}, {inlineDisplay: true, blockDisplay: false},
@@ -320,19 +338,23 @@ def verify_display_settings(cdp):
                 Object.assign(plugin.settings, change);
                 await plugin.saveSettings();
                 await new Promise(resolve => setTimeout(resolve, 100));
-                const fields = [...editor.cm.contentDOM.querySelectorAll("math-field")];
+                if (editor.cm.contentDOM.querySelector("math-field")) throw new Error("Idle field still mounted");
+                const fields = [...editor.cm.contentDOM.querySelectorAll(".obsidian-mathlive-codemirror-wrapper > .stat")];
                 results.push(fields.map(m => {
-                    const menu = m.shadowRoot.querySelector('[part~="menu-toggle"]');
-                    return [m.value, !!menu?.getBoundingClientRect().width];
+                    const menu = m.querySelector(".menuIcon");
+                    const source = editor.getValue().slice(+m.dataset.from, +m.dataset.to);
+                    const keyboard = m.querySelector(".keyboard");
+                    return [source.trim(), !!menu?.getBoundingClientRect().width,
+                        !!keyboard?.getBoundingClientRect().width];
                 }));
             }
             return results;
         })()
     """)
-    inline = ["a+b", False]
-    block = ["ssss", True]
+    inline = ["a+b", False, False]
+    block = ["ssss", True, True]
     check_equal("Live display settings", result, [
-        [inline, ["ssss", False]], [inline, block], [], [block], [inline], [inline, block]
+        [inline, ["ssss", False, True]], [inline, block], [], [block], [inline], [inline, block]
     ])
 
 
@@ -370,10 +392,8 @@ def verify_escape(cdp):
                 e.setCursor(0, 0);
             })()
         """)
-        wait_until("fresh block field", lambda: cdp.js("""
-            window.escapeField = escapeEditor.cm.contentDOM.querySelectorAll("math-field")[1];
-            escapeField?.value === "xyz"
-        """))
+        activate_preview(cdp, "escapeEditor", 1, "escapeField")
+        check_equal("Fresh block field", cdp.js("escapeField.value"), "xyz")
         click_part(content)
         cdp.js('escapeField.executeCommand("moveToMathfieldEnd")')
         cdp.key("s", "KeyS", 83, text="s")
@@ -413,8 +433,9 @@ def verify_escape(cdp):
                 cdp.call("Input.imeSetComposition", text="", selectionStart=0, selectionEnd=0)
             expected = "xyzsa"
         else:
-            check_equal(case, state, ["math", "xyz", "$$xyz$$", False, False])
-            click_part(content)
+            check_equal(case + " restored source", state[2:], ["$$xyz$$", False, False])
+            activate_preview(cdp, "escapeEditor", 1, "escapeField")
+            check_equal(case + " reopened", cdp.js("[escapeField.mode, escapeField.value]"), ["math", "xyz"])
             if case == "select-all":
                 click_part(menu)
                 click_part(select_all)
@@ -448,7 +469,7 @@ def verify_vertical_navigation(cdp):
             }})()
         """)
         wait_until("visible math field", lambda: cdp.js("""
-            window.navField = navEditor.cm.contentDOM.querySelector("math-field");
+            window.navField = navEditor.cm.contentDOM.querySelector(".obsidian-mathlive-codemirror-wrapper > .stat");
             !!navField?.getBoundingClientRect().height
         """))
         time.sleep(0.35)
@@ -460,7 +481,7 @@ def verify_vertical_navigation(cdp):
         time.sleep(0.25)
         return cdp.js("""
             (() => {
-                const e = navEditor, m = navField;
+                const e = navEditor, m = e.cm.contentDOM.querySelector("math-field");
                 if (document.activeElement === m) {
                     const atom = m.getElementInfo(m.position);
                     return ["field", m.position, atom?.latex];
@@ -488,7 +509,7 @@ def verify_vertical_navigation(cdp):
             position = cdp.js("""
                 (() => {
                     const frame = navField.getBoundingClientRect();
-                    const formula = navField.shadowRoot.querySelector(".ML__latex").getBoundingClientRect();
+                    const formula = navField.querySelector(".expr .ML__latex").getBoundingClientRect();
                     if (Math.abs((formula.left + formula.right - frame.left - frame.right) / 2) < 2)
                         return "center";
                     return formula.left - frame.left < 14 ? "start" : "unexpected";
@@ -658,7 +679,7 @@ def verify_mixed_modes(cdp):
             demandPlugin.settings.blockOnDemand = {json.dumps(not inline)};
             demandPlugin.saveSettings()
         """)
-        wait_until("persistent pair", lambda: cdp.js("demandFields().length === 2"))
+        wait_until("persistent pair", lambda: cdp.js("demandPreviews().length === 2 && !demandFields().length"))
         index = 0 if inline else 2
         point = cdp.js(f"""
             (() => {{
@@ -669,11 +690,11 @@ def verify_mixed_modes(cdp):
         cdp.click(*point)
         time.sleep(0.4)
         check_equal("Mixed field focus", cdp.js("""
-            [demandFields().length, document.activeElement.value,
+            [demandPreviews().length, demandFields().length, document.activeElement.value,
              document.activeElement.parentElement.classList.contains("mathlive-temporary")]
-        """), [3, "a+b" if inline else "xyz", True])
+        """), [2, 1, "a+b" if inline else "xyz", True])
         cdp.key("Escape", "Escape", 27)
-        wait_until("only persistent fields", lambda: cdp.js("demandFields().length === 2"))
+        wait_until("only persistent fields", lambda: cdp.js("demandPreviews().length === 2 && !demandFields().length"))
 
     result = cdp.js("""
         (async () => {
@@ -684,7 +705,7 @@ def verify_mixed_modes(cdp):
                 await demandPlugin.saveSettings();
                 await new Promise(resolve => setTimeout(resolve, 250));
                 const preview = demandEditor.cm.contentDOM.querySelector("span.math mjx-container");
-                results.push([demandFields().length, preview?.getBoundingClientRect().width > 0]);
+                results.push([demandPreviews().length, demandFields().length, preview?.getBoundingClientRect().width > 0]);
             }
             demandPlugin.settings.hideMathJaxInline = false;
             demandPlugin.settings.inlineOnDemand = demandPlugin.settings.blockOnDemand = true;
@@ -692,7 +713,7 @@ def verify_mixed_modes(cdp):
             return results;
         })()
     """)
-    check_equal("Global switch restores MathLive only", result, [[4, False], [0, True], [4, False]])
+    check_equal("Global switch restores MathLive only", result, [[2, 2, False], [0, 0, True], [2, 2, False]])
     print("PASS: Mixed display modes, correct focus and global switch.")
 
 
@@ -702,6 +723,7 @@ def verify_on_demand(cdp):
         (async () => {
             window.demandPlugin = app.plugins.plugins["mathlive-in-editor-mode"];
             window.demandEditor = app.workspace.getLeavesOfType("markdown")[0].view.editor;
+            window.demandPreviews = () => demandEditor.cm.contentDOM.querySelectorAll(".obsidian-mathlive-codemirror-wrapper > .stat");
             window.demandFields = () => [...demandEditor.cm.contentDOM.querySelectorAll("math-field")];
             demandEditor.focus();
             demandEditor.setValue("Start\nInline $a+b$ and $x^2$.\n\n$$xyz$$\n\n$$abc$$\nEnd");
@@ -748,7 +770,7 @@ def verify_on_demand(cdp):
     verify_inline_panels(cdp)
     verify_source_buttons(cdp)
     cdp.js("demandPlugin.settings.immediateUpdate = true; demandPlugin.settings.blockOnDemand = demandPlugin.settings.inlineOnDemand = false; demandPlugin.saveSettings()")
-    wait_until("restore always visible", lambda: cdp.js("demandFields().length === 3"))
+    wait_until("restore always visible", lambda: cdp.js("demandPreviews().length === 3 && !demandFields().length"))
     print("PASS: On-demand activation, cancel, deferred switch and source editing.")
 
 
@@ -942,6 +964,140 @@ def verify_macro_sync(cdp):
     print("PASS: MathJax sync, existing commands and removal.")
 
 
+def verify_preview_macros(cdp):
+    """Preserve defaults with no overrides, nested custom definitions and active input."""
+    cdp.js("""
+        window.macroPlugin = app.plugins.plugins["mathlive-in-editor-mode"];
+        window.macroEditor = app.workspace.getLeavesOfType("markdown")[0].view.editor;
+        window.savedPreviewSettings = {...macroPlugin.settings};
+        window.readMacroPreview = () => {
+            const root = macroEditor.cm.contentDOM;
+            const expr = root.querySelector(".stat > .expr");
+            return expr && !expr.querySelector(".ML__error") && expr.textContent;
+        };
+        void 0
+    """)
+    try:
+        for macros, note, expected in [
+            ({}, r"$\R+\iff+\ket{x}$", "R+⟺+∣x⟩"),
+            ({"mlouter": r"\R+\alpha"}, r"$\mlouter+\ket{x}$", "R+α+∣x⟩"),
+            ({"mlouter": r"\R+\alpha", "R": r"\beta"}, r"$\mlouter+\ket{x}$", "β+α+∣x⟩"),
+        ]:
+            source = "Start\n" + note + "\nEnd"
+            cdp.js(f"""
+                (async () => {{
+                    macroEditor.focus();
+                    macroEditor.setValue("Start");
+                    Object.assign(macroPlugin.settings, {{
+                        display:true, inlineDisplay:true, inlineOnDemand:false, hideMathJaxInline:false,
+                        macros:{json.dumps(json.dumps(macros))}
+                    }});
+                    await macroPlugin.saveSettings();
+                    macroEditor.setValue({json.dumps(source)});
+                    macroEditor.setCursor(0, 0);
+                }})()
+            """)
+            text = wait_until("built-in and custom commands", lambda: cdp.js("readMacroPreview()"))
+            check_equal("Preview text", text, expected)
+            check_equal("No leaked temporary field", cdp.js('document.querySelectorAll("body > math-field").length'), 0)
+            activate_preview(cdp, "macroEditor", 0, "activeMacro")
+            expanded = wait_until("live macro expansion", lambda: cdp.js("""
+                activeMacro.hasFocus() && !activeMacro.shadowRoot.querySelector(".ML__error") &&
+                activeMacro.shadowRoot.querySelector(".ML__latex")
+                    ?.textContent.replace(/[\\u200b\\u200e\\u200f]/g, "")
+            """))
+            check_equal("Live expansion", expanded, text)
+            cdp.js("macroEditor.focus()")
+            wait_until("restored macro preview", lambda: cdp.js("readMacroPreview()") == expected)
+            check_equal("Click and blur preserve macros", cdp.js("macroEditor.getValue()"), source)
+        # Some missing definitions (e.g. limsup) change layout without an
+        # ML__error node. An unrelated macro must leave that layout intact.
+        layouts = cdp.js(r"""
+            (async () => {
+                const values = [];
+                const expr = "Start\n$$\\limsup_{n}x$$\nEnd";
+                for (const macros of ["", '{unrelated:"x"}']) {
+                    macroEditor.setValue("Start");
+                    Object.assign(macroPlugin.settings, {
+                        blockDisplay:true, blockOnDemand:false, hideMathJaxBlock:false, macros
+                    });
+                    await macroPlugin.saveSettings();
+                    macroEditor.setValue(expr);
+                    macroEditor.setCursor(0,0);
+                    await new Promise(r => setTimeout(r, 300));
+                    values.push(macroEditor.cm.contentDOM.querySelector(".stat .expr")?.innerHTML);
+                }
+                return values;
+            })()
+        """)
+        if not layouts[0] or layouts[0] != layouts[1]:
+            raise AssertionError("An unrelated macro changed the default limit layout")
+    finally:
+        cdp.js("""
+            macroEditor.setValue("Start");
+            Object.assign(macroPlugin.settings, savedPreviewSettings);
+            macroPlugin.saveSettings()
+        """)
+    print("PASS: Default, nested and overridden macros survive preview, activation and blur.")
+
+
+def verify_cached_previews(cdp):
+    """Changing a macro invalidates both copies, while placeholder slots stay interactive."""
+    result = cdp.js(r"""
+        (async () => {
+            const p = app.plugins.plugins["mathlive-in-editor-mode"];
+            const e = app.workspace.getLeavesOfType("markdown")[0].view.editor;
+            const saved = p.settings.macros;
+            const note = "Start\n$\\mlstudy$ and $\\mlstudy$\n$$\\frac{\\placeholder{}}{x}$$\nEnd";
+            e.focus();
+            e.setValue(note);
+            e.setCursor(0, 0);
+            const rows = [];
+            try {
+                for (const command of ["\\alpha", "\\beta"]) {
+                    p.settings.macros = JSON.stringify({mlstudy:command});
+                    await p.saveSettings();
+                    await new Promise(resolve => setTimeout(resolve, 450));
+                    const root = e.cm.contentDOM;
+                    const text = [...root.querySelectorAll(".stat > .expr")].map(el => el.textContent.trim());
+                    rows.push([text, root.querySelectorAll("math-field").length, e.getValue() === note]);
+                }
+            } finally {
+                p.settings.macros = saved;
+                await p.saveSettings();
+            }
+            return rows;
+        })()
+    """)
+    check_equal("Cached macros and placeholder fallback", result,
+                [[["α", "α"], 1, True], [["β", "β"], 1, True]])
+    print("PASS: Duplicate macro previews refresh and placeholder slots keep live fields.")
+
+
+def verify_numeric_previews(cdp):
+    """Activate one of several lookalike previews and verify its exact Markdown range."""
+    note = "Start\n$x_{1234}+y$ and $x_{5678}+y$ and $x_{1234}+y$\nEnd"
+    cdp.js(f"""
+        window.numericEditor = app.workspace.getLeavesOfType("markdown")[0].view.editor;
+        numericEditor.focus();
+        numericEditor.setValue({json.dumps(note)});
+        numericEditor.setCursor(0, 0);
+        window.previewDigits = () => [...numericEditor.cm.contentDOM.querySelectorAll(".stat .expr")]
+            .map(el => el.textContent.replace(/[^0-9]/g, ""));
+        void 0
+    """)
+    wait_until("three numeric previews", lambda: cdp.js("previewDigits().length === 3"))
+    check_equal("Distinct indices", cdp.js("previewDigits()"), ["1234", "5678", "1234"])
+    activate_preview(cdp, "numericEditor", 1, "numericField")
+    cdp.js('numericField.executeCommand("moveToMathfieldEnd")')
+    cdp.key("q", "KeyQ", 81, text="q")
+    cdp.js("numericEditor.focus()")
+    wait_until("restored numeric previews", lambda: cdp.js("previewDigits().length === 3"))
+    check_equal("Numeric source", cdp.js("numericEditor.getValue()"), note.replace("5678}+y", "5678}+yq"))
+    check_equal("Cached siblings", cdp.js("previewDigits()"), ["1234", "5678", "1234"])
+    print("PASS: Distinct numeric previews, exact source edit and repeated sibling.")
+
+
 def verify_block_padding(cdp):
     for immediate in (True, False):
         cdp.js(r"""
@@ -955,11 +1111,10 @@ def verify_block_padding(cdp):
                 padEditor.setValue("Start\n$$\n    a + b\n  $$\nEnd");
                 padEditor.setCursor(0, 0);
                 await new Promise(resolve => setTimeout(resolve, 500));
-                window.padField = padEditor.cm.contentDOM.querySelector("math-field");
-                padField.focus();
-                padField.executeCommand("moveToMathfieldEnd");
             })()
         """)
+        activate_preview(cdp, "padEditor", 0, "padField")
+        cdp.js('padField.executeCommand("moveToMathfieldEnd")')
         time.sleep(0.3)
         cdp.key("q", "KeyQ", 81, text="q")
         time.sleep(0.4)
@@ -987,32 +1142,33 @@ def verify_field_reuse(cdp):
                 e.setCursor(0, 0);
             })()
         """)
-        wait_until("two visible fields", lambda: cdp.js("""
-            window.reused = [...reuseEditor.cm.contentDOM.querySelectorAll("math-field")];
-            reused.length === 2 && reused[0].value === "a" && reused[1].value === "b"
+        wait_until("two visible previews", lambda: cdp.js("""
+            window.reused = [...reuseEditor.cm.contentDOM.querySelectorAll(".obsidian-mathlive-codemirror-wrapper > .stat")];
+            window.previewSource = m => reuseEditor.getValue().slice(+m.dataset.from, +m.dataset.to);
+            reused.length === 2 && reused.map(previewSource).join(",") === "a,b"
         """))
-        cdp.js('reuseEditor.replaceRange("New ", {line:0, ch:0})')
+        cdp.js('reuseEditor.replaceRange("New ", {line:0, ch:0}); window.editedFields = []')
         time.sleep(0.35)
         for index, key in enumerate(("q", "z")):
             check_equal("Reused DOM and current source ranges", cdp.js("""
-                reused.every((m,i) => m.isConnected &&
-                    m === reuseEditor.cm.contentDOM.querySelectorAll("math-field")[i] &&
-                    m.value === reuseEditor.getValue().slice(+m.dataset.from, +m.dataset.to))
-            """), True)
+                reused.map(m => m.isConnected && previewSource(m))
+            """), ["a", "b"] if index == 0 else [False, "b"])
             before = cdp.js("reuseEditor.getValue()")
-            cdp.js(f'reused[{index}].focus(); reused[{index}].executeCommand("moveToMathfieldEnd")')
+            activate_preview(cdp, "reuseEditor", index, "reuseField")
+            check_equal("Activated mapped field", cdp.js("reuseField.value === previewSource(reuseField)"), True)
+            cdp.js('editedFields.push(reuseField); reuseField.executeCommand("moveToMathfieldEnd")')
             time.sleep(0.15)
             cdp.key(key, "Key" + key.upper(), ord(key.upper()), text=key)
             time.sleep(0.35)
             after = "New Start\n$aq$\n" + ("$$b$$" if index == 0 else "$$bz$$") + "\nEnd"
-            check_equal("Reused field focus", cdp.js(f"document.activeElement === reused[{index}]"), True)
+            check_equal("Reused field focus", cdp.js("document.activeElement === reuseField"), True)
             check_equal("Reused field before blur", cdp.js("reuseEditor.getValue()"), after if immediate else before)
-            cdp.js(f"reused[{index}].blur()")
+            cdp.js("reuseField.blur()")
             time.sleep(0.35)
             check_equal("Reused field after blur", cdp.js("reuseEditor.getValue()"), after)
         cdp.js('reuseEditor.setValue("End")')
         wait_until("detached and cleaned fields", lambda: cdp.js(
-            "reused.every(m => !m.isConnected && !m.parentElement)"))
+            "editedFields.every(m => !m.isConnected && !m.parentElement)"))
     cdp.js("delete window.reused; delete window.reuseEditor")
     cdp.js('(() => { const p = app.plugins.plugins["mathlive-in-editor-mode"]; p.settings.immediateUpdate = true; return p.saveSettings(); })()')
     print("PASS: Inline and block DOM reuse, focus, shifted ranges, both sync modes and cleanup.")
@@ -1020,17 +1176,22 @@ def verify_field_reuse(cdp):
 
 def verify_rule_reset(cdp):
     """Remove custom rules from existing note fields without remounting them."""
-    result = cdp.js(r"""
+    for index in (0, 1):
+        cdp.js(r"""
+            window.ruleEditor = app.workspace.getLeavesOfType("markdown")[0].view.editor;
+            ruleEditor.focus();
+            ruleEditor.setValue("Start\n$x$\n$$y$$\nEnd");
+            ruleEditor.setCursor(0, 0);
+        """)
+        activate_preview(cdp, "ruleEditor", index, "ruleField")
+        result = cdp.js(r"""
         (async () => {
             const p = app.plugins.plugins["mathlive-in-editor-mode"];
-            const e = app.workspace.getLeavesOfType("markdown")[0].view.editor;
+            const e = ruleEditor;
             const original = {...p.settings};
             const settle = () => new Promise(resolve => setTimeout(resolve, 350));
             const note = "Start\n$x$\n$$y$$\nEnd";
-            e.setValue(note);
-            e.setCursor(0, 0);
-            await settle();
-            const fields = [...e.cm.contentDOM.querySelectorAll("math-field")];
+            const fields = [ruleField];
             const sizes = fields.map(m => m.keybindings.length);
             try {
                 Object.assign(p.settings, {
@@ -1048,6 +1209,7 @@ def verify_rule_reset(cdp):
                     const wrapper = field.parentElement;
                     field.remove();
                     wrapper.appendChild(field);
+                    field.focus();
                 }
                 await settle();
                 const reconnected = hasRules();
@@ -1062,8 +1224,8 @@ def verify_rule_reset(cdp):
                 await p.saveSettings();
             }
         })()
-    """)
-    check_equal("Custom rule reset", result, [2, True, True, True, True])
+        """)
+        check_equal("Custom rule reset", result, [1, True, True, True, True])
     print("PASS: Applied, reconnected and cleared custom rules on mounted inline and block fields.")
 
 
@@ -1089,7 +1251,10 @@ def main():
                 verify_escape(cdp)
                 verify_vertical_navigation(cdp)
                 verify_on_demand(cdp)
+                verify_preview_macros(cdp)
                 verify_macro_sync(cdp)
+                verify_cached_previews(cdp)
+                verify_numeric_previews(cdp)
                 verify_block_padding(cdp)
                 verify_field_reuse(cdp)
                 verify_rule_reset(cdp)

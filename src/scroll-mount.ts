@@ -1,5 +1,5 @@
 import type { EditorView } from "@codemirror/view";
-import type { MathfieldElement } from "mathlive";
+import { activate as activatePreview } from "./activate";
 
 type Size = { width: number; height: number };
 type Sample = { field: Size; preview: Size };
@@ -14,7 +14,7 @@ export function cancelPending(dom: HTMLElement) {
 	cancellations.get(dom)?.();
 }
 
-export function releaseField(view: EditorView, field: MathfieldElement) {
+export function releaseField(view: EditorView, field: HTMLElement) {
 	queues.get(view)?.forget(field);
 }
 
@@ -93,13 +93,17 @@ class ScrollMounts {
 		}
 	});
 
-	observe(field: MathfieldElement, text: string, inline: boolean, before: boolean) {
+	observe(field: HTMLElement, text: string, inline: boolean, before: boolean) {
 		const key = (inline ? "i" : "b") + text;
 		const old = this.fields.get(field);
 		if (old?.key === key && old.before === before) return;
 		this.observer.unobserve(field);
 		const info = { key, before };
 		this.fields.set(field, info);
+		if (!field.style.height) {
+			this.observer.observe(field);
+			return;
+		}
 		// Wait until the temporary dimensions have been removed before sampling.
 		this.win.requestAnimationFrame(() => this.win.requestAnimationFrame(() => {
 			this.win.requestAnimationFrame(() => {
@@ -150,7 +154,11 @@ class ScrollMounts {
 		if (this.estimates.size) this.measureFrame = this.win.requestAnimationFrame(this.measure);
 	};
 
-	mount(div: HTMLDivElement, text: string, inline: boolean, before: boolean, make: () => MathfieldElement) {
+	mount(div: HTMLDivElement, text: string, inline: boolean, before: boolean, make: () => HTMLElement) {
+		if (!this.fast || /\\placeholder\b/.test(text)) {
+			this.observe(make(), text, inline, before);
+			return;
+		}
 		const key = (inline ? "i" : "b") + text;
 		const exact = this.sizes.get(key);
 		const sample = exact ? undefined : this.samples.get(family(key));
@@ -169,7 +177,7 @@ class ScrollMounts {
 			this.observe(field, text, inline, before);
 			return field;
 		};
-		if (!this.fast || !size || /\\placeholder\b/.test(text)) {
+		if (!size) {
 			run();
 			return;
 		}
@@ -209,7 +217,7 @@ class ScrollMounts {
 			if (event.button !== 0) return;
 			event.preventDefault();
 			event.stopPropagation();
-			const field = run();
+			const field = activatePreview(run());
 			// A deferred focus() may send the first character to Markdown.
 			const sink = field.shadowRoot?.querySelector<HTMLElement>('[part="keyboard-sink"]');
 			if (sink) sink.focus({ preventScroll: true });
@@ -239,7 +247,7 @@ class ScrollMounts {
 		});
 	}
 
-	forget(field: MathfieldElement) {
+	forget(field: HTMLElement) {
 		this.fields.delete(field);
 		this.observer.unobserve(field);
 	}

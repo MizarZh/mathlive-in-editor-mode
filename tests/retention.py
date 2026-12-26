@@ -18,24 +18,41 @@ def benchmark(cdp):
         window.benchEditor = leaves[0].view.editor;
         benchEditor.focus();
     """)
-    wait_until("MathLive field", lambda: cdp.js(
-        '!!benchEditor.cm.contentDOM.querySelector("math-field")'))
+    wait_until("MathLive preview", lambda: cdp.js(
+        '!!benchEditor.cm.contentDOM.querySelector(".obsidian-mathlive-codemirror-wrapper > .stat")'))
     cdp.connection.settimeout(90)
     cdp.js(r"""
         (() => {
             const editor = benchEditor;
             const scroller = editor.cm.scrollDOM;
             const text = "start\n" + "plain text $x$\n\n$$y$$\n\n".repeat(1000) + "end";
+            // Observe insertions, including cloned previews, without retaining removed nodes.
+            const root = editor.cm.contentDOM;
+            const selectors = {preview: ".stat", stub: "[data-pending-math]", field: "math-field"};
+            const refs = {preview: [], stub: [], field: []};
+            const seen = new WeakSet();
+            function track(el) {
+                if (seen.has(el)) return;
+                for (const [kind, selector] of Object.entries(selectors)) {
+                    if (!el.matches(selector)) continue;
+                    seen.add(el);
+                    refs[kind].push(new WeakRef(el));
+                    break;
+                }
+            }
+            const selector = Object.values(selectors).join(",");
+            const observer = new MutationObserver(records => {
+                for (const record of records) {
+                    for (const el of record.addedNodes) {
+                        if (el.nodeType !== Node.ELEMENT_NODE) continue;
+                        track(el);
+                        el.querySelectorAll(selector).forEach(track);
+                    }
+                }
+            });
+            observer.observe(root, {childList: true, subtree: true});
             editor.setValue(text);
             editor.setCursor(0, 0);
-            // Track only new fields, without rooting elements in the test itself.
-            const refs = [];
-            const original = document.createElement;
-            document.createElement = function(name, ...args) {
-                const el = original.call(this, name, ...args);
-                if (name === "math-field") refs.push(new WeakRef(el));
-                return el;
-            };
             window.scrollSegment = async index => {
                 const start = scroller.scrollTop;
                 const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
@@ -49,11 +66,17 @@ def benchmark(cdp):
                 if (editor.getValue() !== text) throw Error("Scrolling changed the note");
                 return scroller.scrollTop;
             };
-            window.countFields = () => ({
-                created: refs.length,
-                mounted: editor.cm.contentDOM.querySelectorAll("math-field").length,
-                detached: refs.map(ref => ref.deref()).filter(el => el && !el.isConnected).length
-            });
+            window.earlierFieldRetained = () => refs.field.slice(0, -1).some(ref => !!ref.deref());
+            window.countFields = () => Object.fromEntries(
+                Object.entries(selectors).map(([kind, selector]) => [kind, {
+                    created: refs[kind].length,
+                    mounted: root.querySelectorAll(selector).length,
+                    detached: refs[kind].filter(ref => {
+                        const el = ref.deref();
+                        return el && !el.isConnected;
+                    }).length
+                }])
+            );
         })()
     """)
     time.sleep(2)
@@ -66,21 +89,27 @@ def benchmark(cdp):
         print(json.dumps(dict(index=index, top=top, **counts)), flush=True)
         return counts
 
-    # Deferring off-screen fields reduces creations per trip. Preserve the
-    # original minimum of 500 actual mounts by repeating the full route.
+    # Count settled previews separately from transient scroll placeholders.
     for index in range(42):
         top = cdp.js(f"scrollSegment({index % 21})")
         counts = measure(index, top)
-        if not counts["mounted"] or (index % 21 == 9 and top < 50000):
-            raise AssertionError("Scroll or field fixture failed")
-        if index % 21 == 20 and counts["created"] >= 500:
+        if not counts["preview"]["mounted"] or (index % 21 == 9 and top < 50000):
+            raise AssertionError("Scroll or preview fixture failed")
+        if counts["field"]["mounted"]:
+            raise AssertionError("Unexpected idle MathLive editor")
+        if index % 21 == 20 and counts["preview"]["created"] >= 500:
             break
-    if counts["created"] < 500 or top > 500:
-        raise AssertionError("Expected a long round trip with newly mounted fields")
+    if counts["preview"]["created"] < 500 or top > 500:
+        raise AssertionError("Expected a long round trip with newly mounted previews")
+    if any(item["detached"] for item in counts.values()):
+        raise AssertionError("Detached MathLive elements retained after scrolling")
     verify_scroll_click(cdp)
     after_focus = measure("after focus", cdp.js("benchEditor.cm.scrollDOM.scrollTop"))
-    if after_focus["detached"]:
-        raise AssertionError("Earlier clicks retained detached fields")
+    if not after_focus["field"]["created"] or not after_focus["stub"]["created"]:
+        raise AssertionError("Click fixture did not track fields and placeholders")
+    if (cdp.js("earlierFieldRetained()") or after_focus["preview"]["detached"] or
+            after_focus["stub"]["detached"]):
+        raise AssertionError("Earlier clicks retained detached MathLive elements")
     # MathLive waits for the next click to release its last focus-restoration
     # listener. Finish the interaction by clicking back into the editor.
     point = cdp.js("""(() => {
@@ -91,8 +120,8 @@ def benchmark(cdp):
     cdp.js("benchEditor.setValue('end')")
     time.sleep(3)
     idle = measure("idle", 0)
-    if counts["detached"] or idle["detached"] or idle["mounted"]:
-        raise AssertionError("MathLive fields retained after scrolling or note replacement")
+    if any(item["detached"] or item["mounted"] for item in idle.values()):
+        raise AssertionError("MathLive elements retained after note replacement")
 
 
 def verify_scroll_click(cdp):

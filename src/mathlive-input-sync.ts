@@ -4,7 +4,7 @@ import type { EditorView } from "@codemirror/view";
 import type { MathfieldElement } from "mathlive";
 import { finishRenderMath, renderMath } from "obsidian";
 import { preserveBlockPadding } from "./block-format";
-import { getOpenMenus } from "./mathlive-menu-controller";
+import { dismissOpenMathLiveMenu, getOpenMenus } from "./mathlive-menu-controller";
 import type { MathLiveEditorModePluginSettings } from "./settings-model";
 
 interface InputSyncOptions {
@@ -161,9 +161,17 @@ export function setupMathLiveInputSync(options: InputSyncOptions): void {
 	mfe.addEventListener("blur", onDeferredBlur);
 
 	const onKeydown = (event: KeyboardEvent) => {
-		// Let the IME, command completion and open menus handle their own Escape.
-		if (event.key !== "Escape" || event.defaultPrevented || event.isComposing ||
-			mfe.mode === "latex" || getOpenMenus(mfe).length > 0) return;
+		// Leave IME and command completion alone. Obsidian may already have consumed Escape.
+		if (event.key !== "Escape" || event.isComposing ||
+			mfe.mode === "latex") return;
+		if (event.defaultPrevented && (mfe.ownerDocument.activeElement !== mfe ||
+			mfe.ownerDocument.querySelector(".modal-container,.suggestion-container"))) return;
+		if (getOpenMenus(mfe).length) {
+			dismissOpenMathLiveMenu(mfe);
+			event.preventDefault();
+			event.stopPropagation();
+			return;
+		}
 		const from = parseInt(mfe.dataset.from ?? "", 10);
 		const to = parseInt(mfe.dataset.to ?? "", 10);
 		if (

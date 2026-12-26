@@ -1,3 +1,6 @@
+import { staticContent } from "./static-cache";
+import { activations } from "./activate";
+
 import { scrollMounts, cancelPending, releaseField } from "./scroll-mount";
 import { inlineAnchor, panelPosition } from "./inline-placement";
 import { getDisplayMode } from "./display-mode";
@@ -56,12 +59,19 @@ const wrapperCleanups = new WeakMap<HTMLElement, () => void>();
 // saveSettings replaces parsedSettings even for display-only changes.
 const appliedSettings = new WeakMap<MathfieldElement, Global["parsedSettings"]>();
 
+const previews = new WeakMap<HTMLElement, {
+	node: HTMLElement;
+	rules: Global["parsedSettings"];
+	owner: MathLiveWidget;
+}>();
+
 export class MathLiveWidget extends WidgetType {
 	equation: string;
 	config: WidgetConfig;
 	settings: MathLiveEditorModePluginSettings;
 	isInline: boolean;
 	global: Global;
+	private staticNode?: WeakRef<HTMLElement>;
 	private mathfield?: WeakRef<MathfieldElement>;
 
 	constructor(
@@ -78,17 +88,96 @@ export class MathLiveWidget extends WidgetType {
 		this.isInline = isInline;
 		this.global = global;
 	}
+
+	get estimatedHeight(): number {
+		// Match the minimum height of a block .stat in styles.css. CodeMirror
+		// replaces the estimate with the measured height after mounting.
+		return !this.isInline && this.hasPreview() ? 44 : -1;
+	}
+
 	toDOM(view: EditorView): HTMLElement {
 		const div = view.dom.ownerDocument.createElement("div");
 		div.addClass("obsidian-mathlive-codemirror-wrapper");
 		div.addClass("cm-line");
 		if (this.hasPreview()) {
 			scrollMounts(view).mount(div, this.equation, this.isInline, this.previewBefore(),
-				() => this.mount(view, div));
+				() => this.preview(view, div));
 		} else {
 			this.mount(view, div);
 		}
 		return div;
+	}
+
+	private preview(view: EditorView, div: HTMLDivElement): HTMLElement {
+		// MathLive's static renderer substitutes whitespace for interactive placeholders.
+		if (this.equation.includes("\\placeholder")) return this.mount(view, div);
+		const rules = this.global.parsedSettings;
+		let content: Node;
+		try {
+			content = staticContent(this.equation, this.isInline, this.global);
+		} catch {
+			// A static conversion failure must not break CodeMirror's update.
+			return this.mount(view, div);
+		}
+		const node = div.createDiv({ cls: "stat" });
+		const preview = { node, rules, owner: this };
+		previews.set(div, preview);
+		this.bindPreview(node);
+		this.style(node, div);
+		node.createSpan({ cls: "expr" }).appendChild(content);
+		if (!node.hasClass("hide-keyboard")) node.createSpan({ cls: "keyboard" });
+		if (!node.hasClass("hide-menu")) node.createSpan({ cls: "menuIcon" });
+
+		const activate = (event?: MouseEvent) => {
+			const target = event?.target;
+			const current = preview.owner;
+			cleanup();
+			const field = current.mount(view, div);
+			applyMathLiveSettings(field, current.settings, current.global);
+			// Focus synchronously so that the first keystroke reaches MathLive.
+			const sink = field.shadowRoot?.querySelector<HTMLElement>('[part="keyboard-sink"]');
+			if (sink) sink.focus({ preventScroll: true });
+			else field.focus();
+			if (event) {
+				if (target instanceof HTMLElement && target.hasClass("menuIcon")) {
+					field.showMenu({
+						location: { x: event.clientX, y: event.clientY },
+						modifiers: { alt: event.altKey, shift: event.shiftKey, control: event.ctrlKey, meta: event.metaKey },
+					});
+				} else if (target instanceof HTMLElement && target.hasClass("keyboard")) {
+					field.executeCommand("toggleVirtualKeyboard");
+				} else {
+					const offset = field.getOffsetFromPoint(event.clientX, event.clientY);
+					if (offset >= 0 && offset <= field.lastOffset) field.position = offset;
+				}
+			}
+			return field;
+		};
+		const press = (event: MouseEvent) => {
+			if (event.button !== 0 || ("pointerType" in event && event.pointerType === "touch" && event.type === "pointerdown")) return;
+			event.preventDefault();
+			event.stopPropagation();
+			activate(event);
+		};
+		const cleanup = () => {
+			div.removeEventListener("pointerdown", press);
+			div.removeEventListener("click", press);
+			releaseField(view, node);
+			activations.delete(node);
+			previews.delete(div);
+			node.remove();
+		};
+		activations.set(node, activate);
+		div.addEventListener("pointerdown", press);
+		div.addEventListener("click", press);
+		wrapperCleanups.set(div, cleanup);
+		return node;
+	}
+
+	private bindPreview(node: HTMLElement) {
+		this.staticNode = new WeakRef(node);
+		node.dataset.from = String(this.config.from);
+		node.dataset.to = String(this.config.to);
 	}
 
 	private hasPreview() {
@@ -246,7 +335,28 @@ export class MathLiveWidget extends WidgetType {
 
 		};
 		div.addEventListener("keydown", onKeyDown, true);
+		// A menu can temporarily move focus outside the field. Let its callbacks finish.
+		let timer: number | undefined;
+		const retire = () => {
+			const owner = fieldOwners.get(mfe);
+			if (!owner?.hasPreview() || !mfe.isConnected || mfe.ownerDocument.activeElement === mfe ||
+				owner.equation.includes("\\placeholder")) return;
+			if (mfe.shadowRoot?.querySelector("menu")) {
+				schedule();
+				return;
+			}
+			owner.destroy(div);
+			const next = owner.preview(view, div);
+			scrollMounts(view).observe(next, owner.equation, owner.isInline, owner.previewBefore());
+		};
+		const schedule = () => {
+			window.clearTimeout(timer);
+			timer = window.setTimeout(retire, 150);
+		};
+		if (this.hasPreview()) mfe.addEventListener("blur", schedule);
 		wrapperCleanups.set(div, () => {
+			window.clearTimeout(timer);
+			mfe.removeEventListener("blur", schedule);
 			if (initializationTimeout !== null) window.clearTimeout(initializationTimeout);
 			div.removeEventListener("keydown", onKeyDown, true);
 			mfe.removeEventListener("unmount", onUnmount);
@@ -258,12 +368,21 @@ export class MathLiveWidget extends WidgetType {
 		return mfe;
 	}
 	updateDOM(dom: HTMLElement, view: EditorView): boolean {
-		// editor -> mfe
+		const preview = previews.get(dom);
+		if (preview) {
+			if (!this.hasPreview() || preview.owner.isInline !== this.isInline ||
+				preview.owner.equation !== this.equation || preview.rules !== this.global.parsedSettings) return false;
+			this.bindPreview(preview.node);
+			preview.owner = this;
+			return true;
+		}
 		const mfe = dom.getElementsByTagName(
 			"math-field"
 		)[0] as MathfieldElement;
 
 		if (!mfe?.isConnected || fieldOwners.get(mfe)?.isInline !== this.isInline) return false;
+		if (this.hasPreview() && mfe.ownerDocument.activeElement !== mfe &&
+			!mfe.shadowRoot?.querySelector("menu") && !this.equation.includes("\\placeholder")) return false;
 		this.mathfield = new WeakRef(mfe);
 		fieldOwners.set(mfe, this);
 		if (appliedSettings.get(mfe) !== this.global.parsedSettings) {
@@ -313,13 +432,18 @@ export class MathLiveWidget extends WidgetType {
 			from: changes.mapPos(this.config.from, -1),
 			to: changes.mapPos(this.config.to, 1),
 		};
+		const node = this.staticNode?.deref();
+		if (node?.parentElement && previews.get(node.parentElement)?.owner === this) {
+			node.dataset.from = String(this.config.from);
+			node.dataset.to = String(this.config.to);
+		}
 		const field = this.mathfield?.deref();
 		if (field?.isConnected && fieldOwners.get(field) === this) {
 			field.dataset.from = String(this.config.from);
 			field.dataset.to = String(this.config.to);
 		}
 	}
-	style(mfe: MathfieldElement, div: HTMLDivElement) {
+	style(mfe: HTMLElement, div: HTMLDivElement) {
 		const mode = getDisplayMode(this.settings, this.isInline ? "inline" : "block");
 		const panel = this.isInline && panelPosition(this.settings);
 		if (panel) div.dataset.panel = panel;

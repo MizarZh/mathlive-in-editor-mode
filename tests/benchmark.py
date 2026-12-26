@@ -19,8 +19,8 @@ def benchmark(cdp):
         window.benchEditor = leaves[0].view.editor;
         benchEditor.focus();
     """)
-    wait_until("MathLive field", lambda: cdp.js(
-        '!!benchEditor.cm.contentDOM.querySelector("math-field")'))
+    wait_until("MathLive preview", lambda: cdp.js(
+        '!!benchEditor.cm.contentDOM.querySelector(".obsidian-mathlive-codemirror-wrapper > .stat")'))
     for size in (20, 100, 500, 2000):
         for location in ("start", "middle", "end"):
             cdp.js(f"""
@@ -57,10 +57,20 @@ def benchmark(cdp):
                 if i >= 6:
                     samples.append(elapsed)
                 time.sleep(0.012)
-            if not cdp.js("""benchEditor.getValue() === benchDoc && benchEditor.cm.contentDOM.querySelector("math-field") !== null &&
-                [...benchEditor.cm.contentDOM.querySelectorAll("math-field")].every(
-                    m => m.isConnected && m.value === benchDoc.slice(+m.dataset.from, +m.dataset.to))"""):
-                raise AssertionError(f"Source or field mismatch at {size} / {location}")
+            if not cdp.js("""(() => {
+                const root = benchEditor.cm.contentDOM;
+                const previews = root.querySelectorAll(".obsidian-mathlive-codemirror-wrapper > .stat");
+                const fields = root.querySelectorAll("math-field");
+                return benchEditor.getValue() === benchDoc && previews.length > 0 &&
+                    [...previews, ...fields].every(m => {
+                        const from = Number(m.dataset.from), to = Number(m.dataset.to);
+                        const latex = benchDoc.slice(from, to);
+                        return m.isConnected && to === from + 1 &&
+                            (latex === "x" || latex === "y") &&
+                            (m.matches("math-field") ? m.value === latex : m.childElementCount > 0);
+                    });
+            })()"""):
+                raise AssertionError(f"Source or rendered formula mismatch at {size} / {location}")
             ordered = sorted(samples)
             print(json.dumps(dict(formulas=size, position=location,
                                   median_ms=round((ordered[14] + ordered[15]) / 2, 3),

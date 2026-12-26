@@ -48,11 +48,15 @@ source. Click outside to dismiss the temporary field. Always-visible fields
 stay in place. Rendered callouts keep their own previews and do not support
 click-to-edit.
 
-In **Always visible** mode, new fields may briefly show three static dots
-on a shaded background during fast scrolling. The native preview stays
-visible. Click the dots to edit immediately, or pause scrolling to let
-the fields load in small batches. This happens automatically and requires
-no additional setting.
+In **Always visible** mode, MathLive shows a static copy of each idle
+equation. Click it or enter it with the arrow keys to edit. Equations with
+`\placeholder` keep a live editor so their empty slots stay visible.
+
+During fast scrolling, three dots may appear until scrolling pauses. Click
+the dots to edit immediately. The plugin reuses recently rendered equations
+and clears the preview cache when you change settings. Static previews use
+the same built-in and custom macros as the editor. Your MathJax visibility
+settings still apply.
 
 Under **Block equations → Alignment**, choose **Start** (the default) or
 **Center**. Center aligns the expression with the middle of the entire field

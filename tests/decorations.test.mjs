@@ -61,6 +61,7 @@ function syntaxTree(state) {
 const mod = {};
 new Function("module", "require", outputFiles[0].text)(mod, name => {
 	if (name === "obsidian") return {};
+	if (name === "mathlive") return {};
 	if (name === "@codemirror/language") return { syntaxTree };
 	return require(name);
 });
@@ -250,3 +251,16 @@ for (const side of ["left", "right"]) {
 		f.update({ changes: { from: 1, to: 2, insert: "new" } });
 	});
 }
+
+test("only persistent block previews use the CSS minimum as a height estimate", () => {
+	const f = fixture("$x$\n$$y$$");
+	const cursor = f.set.iter();
+	assert.equal(cursor.value.spec.widget.estimatedHeight, -1);
+	cursor.next();
+	assert.equal(cursor.value.spec.widget.estimatedHeight, 44);
+	f.settings.hideMathJaxBlock = true;
+	f.update({ effects: mathLiveSettingsChanged.of(undefined) });
+	const updated = f.set.iter();
+	updated.next();
+	assert.equal(updated.value.spec.widget.estimatedHeight, -1);
+});

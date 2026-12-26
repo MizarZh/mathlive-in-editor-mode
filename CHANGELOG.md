@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.6.1
+
 ### Faster previews in long notes
 
 - **Always visible** now shows a static MathLive preview until you click an equation or move into it with the arrow keys. Equations with empty slots stay editable so the placeholders remain visible.

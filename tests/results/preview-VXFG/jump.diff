@@ -1,0 +1,20 @@
+--- a/src/mathlive-plugin.ts
++++ b/src/mathlive-plugin.ts
+@@ -7,6 +7,7 @@
+ import { MathLiveWidget } from "./mathlive-widget";
+ import { onDemandEditing, showEquation } from "./on-demand";
+ import { createMathNavigation } from "./editor-math-navigation";
++import { preservePreviewJump } from "./preview-jump";
+ import {
+ 	mathLiveSettingsChanged,
+ 	trackMathLiveEditorViews,
+@@ -71,7 +72,8 @@
+ 		},
+ 		provide: f => EditorView.decorations.from(f),
+ 	});
++	const persistent = field(false);
+ 	const temporary = field(true);
+-	return [field(false), temporary, createMathNavigation(settings),
++	return [persistent, temporary, preservePreviewJump(persistent, settings), createMathNavigation(settings),
+ 		trackMathLiveEditorViews, onDemandEditing(settings, temporary)];
+ };

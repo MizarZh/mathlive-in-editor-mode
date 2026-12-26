@@ -1,0 +1,18 @@
+Round 1: pane 2 kept MathLive focused while typing ssss
+Round 2: pane 1 kept MathLive focused while typing ssss
+Round 3: pane 2 kept MathLive focused while typing ssss
+PASS: Both panes and the Markdown file match before and after reload.
+PASS: Escape with menu, LaTeX completion, IME, menu Select All and Ctrl+A.
+PASS: Start/Center alignment, vertical navigation, fractions, matrices, wrapping and horizontal entry.
+PASS: Mixed display modes, correct focus and global switch.
+PASS: Below and Floating alignment on wrapped text, editing and dismissal.
+PASS: Tall inline hover, first source clicks and multi-equation selection.
+PASS: On-demand activation, cancel, deferred switch and source editing.
+PASS: Default, nested and overridden macros survive preview, activation and blur.
+PASS: MathJax sync, existing commands and removal.
+PASS: Duplicate macro previews refresh and placeholder slots keep live fields.
+PASS: Distinct numeric previews, exact source edit and repeated sibling.
+PASS: Block padding in both update modes.
+PASS: Inline and block DOM reuse, focus, shifted ranges, both sync modes and cleanup.
+PASS: Applied, reconnected and cleared custom rules on mounted inline and block fields.
+PASS: Settings preview, invalid JSON5 recovery and note isolation.

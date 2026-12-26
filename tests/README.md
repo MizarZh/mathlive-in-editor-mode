@@ -22,14 +22,24 @@ and exits the instance on completion. Use a trusted local build. The optional
 
 ```sh
 app="$HOME/Applications/obsidian.appimage"
-asar="$HOME/.config/obsidian/obsidian-1.15.1.asar"
+asar="$HOME/.config/obsidian/obsidian-1.16.2.asar"
 pnpm test:integration --obsidian "$app" --asar "$asar"
 pnpm bench --obsidian "$app" --asar "$asar"
+python3 -B tests/retention.py --obsidian "$app" --asar "$asar"
+python3 -B tests/appearance.py --obsidian "$app" --asar "$asar" --require-static --out /tmp/mathlive-appearance
 ```
 
 The [issue 9 replay](issue-9.md) checks three rounds of split-pane edits,
 focus, undo, saved Markdown, reload and live display toggles. The Callout
 clear-and-retype case in that document remains a separate manual test.
+
+## Hybrid rendering
+
+The current **Always visible** tests distinguish static previews, transient
+dots and live editors. The retention run tracks all three with weak references.
+It requires at least 500 previews across the scroll route, no idle editor for
+ordinary equations, and successful first input on four pending equations.
+The older live-field counts below describe runs before hybrid rendering.
 
 ## 2026-12-21 benchmark
 
@@ -357,3 +367,119 @@ created 834 fields over two round trips and 913 including click tests.
 All four first characters reached their intended equations. No detached
 field survived any checkpoint. The full integration replay also passed.
 These checks cover desktop mouse input and tracked fields only.
+
+## Light and dark appearance
+
+For editor UI changes, compare idle and focused fields in both default themes.
+After building, run the following with the same local Obsidian paths as the
+integration suite. Add `--require-static` when testing a static preview bundle.
+
+```sh
+python3 tests/appearance.py --obsidian "$OBSIDIAN" --asar "$ASAR" --out /tmp/mathlive-appearance
+```
+
+The disposable vault uses CDP media emulation, Obsidian theme classes and
+the CSS color scheme. Inspect the 12 PNGs for inline math, a centered
+fraction and a matrix. Checks cover the default Linux Electron field colors,
+position and size within 1 CSS pixel, focus and unchanged Markdown.
+
+## Comparing two builds
+
+Use a trusted baseline folder containing main.js, styles.css and manifest.json.
+The benchmark shares the checkout's fonts between builds. Run it separately
+from the other CDP tests.
+
+```sh
+python3 -Bu tests/compare.py --baseline "$BASELINE" --obsidian "$app" --asar "$asar" > /tmp/mathlive-comparison.jsonl
+```
+
+The order is baseline, current, current, baseline in fresh profiles. Each
+profile opens synthetic notes of 100, 500 and 1,000 formulas and then revisits
+them in reverse order. The numbers in each note occupy distinct ranges.
+The `open` metric covers setValue to the second animation frame in ms, excluding
+disk I/O. `heap` measures JS MiB after GC. `edit` is time to the next frame
+for ten prefix inserts, and `cpu` is their synchronous elapsed time. `frames`
+records 32 frame intervals in each direction at 130 px per frame. Use
+1,000 divided by the mean frame interval for FPS. Keep pressure readings
+with each sample. The CPU and memory fields record Linux PSI some avg10
+percentages and load is the one-minute load average.
+
+### KUU8 · Hybrid rendering against 0.6.0
+
+Obsidian 1.16.2, MathLive 0.111.4, Linux, 16 logical CPUs, Xvfb 1200 × 800
+window with GPU disabled. Both builds used the same fonts and version string.
+The SHA-256 in each record identifies the bundle. Settings include right-side
+inline fields with both controls, centered blocks and visible MathJax.
+
+- [Full ABBA run](results/hybrid-KUU8-abba.jsonl) with 12 loads per build.
+  Median time to second frame was 262.6 vs 102.6 ms and pooled FPS was
+  45.9 vs 53.9. Baseline memory pressure was higher (median 17.6 vs 12.3%).
+- [Lower-pressure follow-up](results/hybrid-KUU8-gated.jsonl) used the same
+  sample function with CPU and memory PSI some avg10 each at most 10%
+  immediately before each sample. Run the baseline then the candidate,
+  polling every 3 seconds before calling sample. Pressure can rise during
+  measurement. The last baseline case timed out waiting for lower pressure.
+  Compare rep 0–4 only, retaining the unmatched sixth candidate for inspection.
+  Median load was 149.2 vs 117 ms, pooled FPS 55.7 vs 53.9, frame intervals
+  over 25 ms 3.44% vs 7.81%. First visits varied widely, including a 439 ms
+  candidate load. The two matched revisits per build had medians of 147.7
+  vs 102.4 ms. These small samples do not establish a general scrolling gain.
+- [Retention run](results/hybrid-KUU8-retention.jsonl) recorded 933 previews,
+  2,449 stubs and four editors. MathLive retained only the most recently
+  blurred field until the next document click. All counts reached zero on
+  teardown. All four clicks wrote to the expected source ranges.
+
+### DcMm · Cold static previews
+
+[Paired timings](results/preview-DcMm.jsonl) compare the pre-change hybrid build
+(36894815) with same-pass numeral reuse on Obsidian 1.16.2, MathLive 0.111.4,
+Linux Xvfb, GPU disabled. Both paths ran in the same instrumented bundle.
+Four pairs per fixture in ab2 and eight in third, alternating order each
+round. Before each load, clear the exact cache, reset the editor to "start",
+wait 250 ms and replace the note at the next animation frame. For each
+pair, compare every rendered .stat .expr innerHTML and the unchanged Markdown.
+The 48 pairs matched. 250 rows per note, with four-digit indices:
+
+- mixed: indexed variable inline and a display fraction per row.
+- dense: two indexed variables inline per row.
+- matrix: two-by-three display matrix with one changing number.
+- varied: 20 distinct structures with a numeric suffix, 15 visible.
+
+All durations are milliseconds. render and filter are aggregate synchronous
+times for MathLive conversion and sanitized fragment preparation per load.
+The latter includes template lookup and text substitution when enabled.
+dom measures creation/assembly inside the widget, excluding CodeMirror's
+own work. LayoutDuration and RecalcStyleDuration are renderer-wide CDP
+Performance deltas over 12 frames, including Obsidian and MathJax. Don't add
+these measures together. peak is the longest animation-frame interval and
+first the first interval after setValue. PSI memory avg10 ranged from 7.5 to
+48.95%, so absolute frame times are noisy.
+
+Median filter times fell from 40.85 to 7.25 ms in dense notes and from
+18.4 to 2.8 ms for matrices. No reuse occurred in varied notes, where the
+median rose from 13.15 to 15.3 ms. The pooled median peak changed only
+from 136.75 to 134.90 ms. 33 of 48 pairs improved, including 11 of 12
+matrix pairs. This is evidence for reducing repeated sanitation work,
+not a general reduction in time to paint.
+
+### VXFG · Opening notes with Always visible
+
+These checks use real files in a disposable vault. The click test selects a
+visible preview on the first available animation frame in both themes, sends
+a mouse click and a keystroke, and checks focus and the original source
+range. It also scrolls through previously unseen numeric indices and checks
+the cursor, centering and source at four positions in a 1,000-equation note.
+The [jump controls](results/preview-VXFG/README.md#long-note-jumps) also
+test wheel input in the content area and gutter during a pending jump.
+
+```sh
+python3 -B tests/preview_interaction.py --obsidian "$app" --asar "$asar"
+python3 -Bu tests/preview_benchmark.py --baseline /path/to/previous-hybrid-build \
+  --obsidian "$app" --asar "$asar" --rounds 5 --wait-budget 90 > /tmp/ml-opens.jsonl
+python3 -B tests/results/preview-VXFG/summary.py /tmp/ml-opens.jsonl
+```
+
+Use a trusted local build with static previews as the baseline. The
+[experiment record](results/preview-VXFG/README.md) describes the fixtures,
+builds, timings and limitations. A smaller mounted count is only useful
+when visible formula markup and geometry still match.

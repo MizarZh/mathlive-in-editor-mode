@@ -1,0 +1,198 @@
+diff -ur base/src/editor-math-navigation.ts v2/src/editor-math-navigation.ts
+--- base/src/editor-math-navigation.ts	2026-12-26 22:02:50.290782233 +0800
++++ v2/src/editor-math-navigation.ts	2026-12-26 22:06:18.517408937 +0800
+@@ -30,7 +30,7 @@
+ 
+ function getMathFieldEntries(view: EditorView): MathFieldEntry[] {
+ 	const list = view.dom.querySelectorAll<HTMLElement>(
+-		"math-field[data-from][data-to], .obsidian-mathlive-codemirror-wrapper > .stat[data-from]"
++		"math-field[data-from][data-to], .obsidian-mathlive-codemirror-wrapper > :is(.stat, [data-pending-math])[data-from]"
+ 	);
+ 	const entries: MathFieldEntry[] = [];
+ 	for (const mfe of Array.from(list)) {
+diff -ur base/src/mathlive-widget.ts v2/src/mathlive-widget.ts
+--- base/src/mathlive-widget.ts	2026-12-26 22:02:50.290708829 +0800
++++ v2/src/mathlive-widget.ts	2026-12-26 22:06:18.516792720 +0800
+@@ -71,6 +71,7 @@
+ 	settings: MathLiveEditorModePluginSettings;
+ 	isInline: boolean;
+ 	global: Global;
++	private pendingNode?: WeakRef<HTMLElement>;
+ 	private staticNode?: WeakRef<HTMLElement>;
+ 	private mathfield?: WeakRef<MathfieldElement>;
+ 
+@@ -94,7 +95,9 @@
+ 		div.addClass("cm-line");
+ 		if (this.hasPreview()) {
+ 			scrollMounts(view).mount(div, this.equation, this.isInline, this.previewBefore(),
+-				() => this.preview(view, div));
++				() => this.preview(view, div), this.config);
++			const stub = div.querySelector<HTMLElement>("[data-pending-math]");
++			if (stub) this.pendingNode = new WeakRef(stub);
+ 		} else {
+ 			this.mount(view, div);
+ 		}
+@@ -425,6 +428,11 @@
+ 			from: changes.mapPos(this.config.from, -1),
+ 			to: changes.mapPos(this.config.to, 1),
+ 		};
++		const pending = this.pendingNode?.deref();
++		if (pending?.isConnected) {
++			pending.dataset.from = String(this.config.from);
++			pending.dataset.to = String(this.config.to);
++		}
+ 		const node = this.staticNode?.deref();
+ 		if (node?.parentElement && previews.get(node.parentElement)?.owner === this) {
+ 			node.dataset.from = String(this.config.from);
+diff -ur base/src/scroll-mount.ts v2/src/scroll-mount.ts
+--- base/src/scroll-mount.ts	2026-12-26 22:02:50.297727402 +0800
++++ v2/src/scroll-mount.ts	2026-12-26 22:06:18.525712326 +0800
+@@ -1,5 +1,5 @@
+ import type { EditorView } from "@codemirror/view";
+-import { activate as activatePreview } from "./activate";
++import { activate as activatePreview, activations } from "./activate";
+ 
+ type Size = { width: number; height: number };
+ type Sample = { field: Size; preview: Size };
+@@ -8,6 +8,7 @@
+ 
+ const queues = new WeakMap<EditorView, ScrollMounts>();
+ const cancellations = new WeakMap<HTMLElement, () => void>();
++const budgetMs = 5;
+ const idleMs = 90;
+ 
+ export function cancelPending(dom: HTMLElement) {
+@@ -70,6 +71,9 @@
+ 	private timer = 0;
+ 	private frame = 0;
+ 	private fast = false;
++	private spent = 0;
++	private exemplars = new Map<string, HTMLElement>();
++	private initial = new Set<HTMLElement>();
+ 	private lastY: number;
+ 	private lastTime = -Infinity;
+ 	private win: Window;
+@@ -118,6 +122,7 @@
+ 		this.lastTime = now;
+ 		if (!this.fast) return;
+ 		this.win.cancelAnimationFrame(this.frame);
++		this.frame = 0;
+ 		this.win.clearTimeout(this.timer);
+ 		this.timer = this.win.setTimeout(() => {
+ 			this.fast = false;
+@@ -126,7 +131,10 @@
+ 	};
+ 
+ 	private drain = () => {
+-		for (let i = 0; i < 2; i++) {
++		this.frame = 0;
++		const start = performance.now();
++		for (let i = 0; i < 2 || this.initial.size; i++) {
++			if (i && performance.now() - start >= budgetMs) break;
+ 			const next = this.pending.values().next();
+ 			if (next.done) return;
+ 			next.value();
+@@ -150,7 +158,7 @@
+ 		if (this.estimates.size) this.measureFrame = this.win.requestAnimationFrame(this.measure);
+ 	};
+ 
+-	mount(div: HTMLDivElement, text: string, inline: boolean, before: boolean, make: () => HTMLElement) {
++	mount(div: HTMLDivElement, text: string, inline: boolean, before: boolean, make: () => HTMLElement, range: { from: number; to: number }) {
+ 		const key = (inline ? "i" : "b") + text;
+ 		const exact = this.sizes.get(key);
+ 		const sample = exact ? undefined : this.samples.get(family(key));
+@@ -169,24 +177,54 @@
+ 			this.observe(field, text, inline, before);
+ 			return field;
+ 		};
+-		if (!this.fast || !size || /\\placeholder\b/.test(text)) {
+-			run();
++		// Only defer numeric siblings with a real exemplar in this mount pass.
++		// Keep the number of digits, since a wider placeholder can wrap a line.
++		const shape = key.replace(/[0-9]/g, "0");
++		const exemplar = !this.fast && this.spent >= budgetMs ? this.exemplars.get(shape) : undefined;
++		if ((!exemplar && (!this.fast || !size)) || /\\placeholder\b/.test(text)) {
++			const start = performance.now();
++			const field = run();
++			if (!this.fast && field.classList.contains("stat")) {
++				if (!this.exemplars.size) queueMicrotask(() => {
++					this.exemplars.clear();
++					this.spent = 0;
++				});
++				this.exemplars.set(shape, field);
++				this.spent += performance.now() - start;
++			}
+ 			return;
+ 		}
+ 
+-        const stub = div.ownerDocument.createElement("span");
++		const stub = div.ownerDocument.createElement("span");
++		stub.dataset.from = String(range.from);
++		stub.dataset.to = String(range.to);
++		activations.set(stub, () => activatePreview(run()));
+ 		stub.textContent = "\u200b"; // Retain the inline baseline.
+ 		stub.dataset.pendingMath = inline ? "inline" : "block";
+ 		const dots = stub.createSpan({ cls: "ml-scroll-dots" });
+ 		dots.setAttribute("aria-hidden", "true");
+ 		for (let i = 0; i < 3; i++) dots.createSpan();
+ 		if (inline) div.addClass("inline");
+-		applySize(stub, size, inline);
+-		stub.style.lineHeight = size.height - 2 + "px";
++		if (!size) stub.style.height = "44px";
++		if (size) {
++			applySize(stub, size, inline);
++			stub.style.lineHeight = size.height - 2 + "px";
++		}
+ 		div.appendChild(stub);
+ 
+ 		let attempts = 0;
+-		this.estimates.set(div, () => {
++		if (exemplar) {
++			this.initial.add(div);
++			this.estimates.set(div, () => {
++				const rect = exemplar.getBoundingClientRect();
++				return () => {
++					if (!rect.height || !rect.width) return;
++					size = { height: rect.height, width: rect.width };
++					applySize(stub, size, inline);
++					stub.style.lineHeight = size.height - 2 + "px";
++				};
++			});
++		} else this.estimates.set(div, () => {
+ 			if (!div.isConnected) return () => cancelPending(div);
+ 			const preview = previewSize(div, before);
+ 			if (!preview || (sample && Math.abs(preview.height - sample.preview.height) > 3))
+@@ -203,7 +241,15 @@
+ 				}
+ 			};
+ 		});
+-		if (!this.measureFrame) this.measureFrame = this.win.requestAnimationFrame(this.measure);
++		if (!this.measureFrame && !exemplar) this.measureFrame = this.win.requestAnimationFrame(this.measure);
++
++		if (exemplar && !this.frame) {
++			// Read once after CodeMirror attaches the lines, before the first paint.
++			queueMicrotask(() => {
++				if (this.initial.size && !this.measureFrame) this.measure();
++			});
++			this.frame = this.win.requestAnimationFrame(this.drain);
++		}
+ 
+ 		const activate = (event: MouseEvent) => {
+ 			if (event.button !== 0) return;
+@@ -228,6 +274,8 @@
+ 		cancellations.set(div, () => {
+ 			cancellations.delete(div);
+ 			this.pending.delete(div);
++			this.initial.delete(div);
++			activations.delete(stub);
+ 			this.estimates.delete(div);
+ 			div.removeEventListener("pointerdown", press);
+ 			div.removeEventListener("click", activate);
+@@ -249,6 +297,7 @@
+ 		queues.delete(this.view);
+ 		this.win.clearTimeout(this.timer);
+ 		this.win.cancelAnimationFrame(this.frame);
++		this.frame = 0;
+ 		this.win.cancelAnimationFrame(this.measureFrame);
+ 		this.observer.disconnect();
+ 		for (const dom of this.pending.keys()) cancelPending(dom);

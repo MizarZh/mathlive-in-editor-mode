@@ -1,0 +1,12 @@
+mixed0.md theme-light {'from': 138, 'to': 158, 'x': 440, 'y': 708.046875, 'type': 'block', 'source': '\\frac{a+1002}{b}+z^2'} {'hit': {'pending': False, 'from': '138', 'tag': 'DIV'}, 'focus': 'MATH-FIELD', 'pending': 0, 'fields': 1, 'correct': True, 'changed': 'q\\frac{a+1002}{b}+z^2'}
+dense0.md theme-light {'from': 469, 'to': 479, 'x': 771.140625, 'y': 684.046875, 'type': 'inline', 'source': 'z_{1161}-w'} {'hit': {'pending': True, 'from': '469', 'tag': 'DIV'}, 'focus': 'MATH-FIELD', 'pending': 0, 'fields': 1, 'correct': True, 'changed': 'z_{11q61}-w'}
+mixed1.md no target
+dense1.md theme-dark {'from': 469, 'to': 479, 'x': 795.03125, 'y': 685.640625, 'type': 'inline', 'source': 'z_{1611}-w'} {'hit': {'pending': True, 'from': '469', 'tag': 'DIV'}, 'focus': 'MATH-FIELD', 'pending': 0, 'fields': 1, 'correct': True, 'changed': 'z_{16q11}-w'}
+mixed2.md no target
+dense2.md theme-light {'from': 469, 'to': 479, 'x': 795.03125, 'y': 685.640625, 'type': 'inline', 'source': 'z_{2061}-w'} {'hit': {'pending': True, 'from': '469', 'tag': 'DIV'}, 'focus': 'MATH-FIELD', 'pending': 0, 'fields': 1, 'correct': True, 'changed': 'z_{20q61}-w'}
+mixed3.md no target
+dense3.md theme-dark {'from': 469, 'to': 479, 'x': 795.03125, 'y': 685.640625, 'type': 'inline', 'source': 'z_{2511}-w'} {'hit': {'pending': True, 'from': '469', 'tag': 'DIV'}, 'focus': 'MATH-FIELD', 'pending': 0, 'fields': 1, 'correct': True, 'changed': 'z_{25q11}-w'}
+mixed4.md no target
+dense4.md theme-light {'from': 469, 'to': 479, 'x': 795.03125, 'y': 684.046875, 'type': 'inline', 'source': 'z_{2961}-w'} {'hit': {'pending': True, 'from': '469', 'tag': 'DIV'}, 'focus': 'MATH-FIELD', 'pending': 0, 'fields': 1, 'correct': True, 'changed': 'z_{29q61}-w'}
+mixed5.md no target
+dense5.md theme-dark {'from': 469, 'to': 479, 'x': 795.03125, 'y': 684.046875, 'type': 'inline', 'source': 'z_{3411}-w'} {'hit': {'pending': True, 'from': '469', 'tag': 'DIV'}, 'focus': 'MATH-FIELD', 'pending': 1, 'fields': 1, 'correct': True, 'changed': 'z_{34q11}-w'}

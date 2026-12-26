@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Always visible** now shows static MathLive previews and opens an editor when you click or use the arrow keys. Recently viewed equations load from a bounded cache. Equations with empty placeholder slots keep a live editor.
+- Opening a note with block equations renders fewer off-screen previews. Similar equations can share sanitized layouts, including simple expressions such as `x_{10}` and `x_{11}`.
+- Click the three dots during fast scrolling to start editing immediately.
+- Jumping to a distant line in a long note keeps it in view as equation previews load. Scrolling manually cancels the adjustment.
+- Static previews keep MathLive’s built-in macros, including `\R`, `\iff` and `\ket`, when you add your own definitions. Changing your macros refreshes cached previews.
+
 ## 0.6.0
 
 ### New layout options

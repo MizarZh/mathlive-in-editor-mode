@@ -31,7 +31,7 @@ Inline fields appear to the left of the equation by default. **On demand** adds 
 
 Block equations can align to the start of the line or the center of the field. This setting leaves Obsidian’s preview unchanged.
 
-During fast scrolling, three clickable dots take the place of a field while it loads. In the development version, **Always visible** uses static previews until you enter an equation. Equations containing `\placeholder` stay editable so the empty slots remain visible.
+During fast scrolling, three clickable dots take the place of a field while it loads. **Always visible** uses static previews until you enter an equation. Equations containing `\placeholder` stay editable so the empty slots remain visible.
 
 ## Inline shortcuts
 
@@ -87,7 +87,7 @@ Touch input supports the MathLive keyboard, the experimental system keyboard or 
 
 ## Interface language
 
-The development version follows Obsidian’s language setting. It supports English, Simplified and Traditional Chinese, Japanese, Korean, German, Spanish, French and Hebrew. Other languages fall back to English.
+The plugin follows Obsidian’s language setting. It supports English, Simplified and Traditional Chinese, Japanese, Korean, German, Spanish, French and Hebrew. Other languages fall back to English.
 
 ## Development
 

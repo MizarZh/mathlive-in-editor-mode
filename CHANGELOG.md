@@ -2,12 +2,20 @@
 
 ## Unreleased
 
-- The plugin follows Obsidian’s language in English, Simplified and Traditional Chinese, Japanese, Korean, German, Spanish, French and Hebrew. Other languages fall back to English.
-- **Always visible** now shows static MathLive previews and opens an editor when you click or use the arrow keys. Recently viewed equations load from a bounded cache. Equations with empty placeholder slots keep a live editor.
-- Opening a note with block equations renders fewer off-screen previews. Similar equations can share sanitized layouts, including simple expressions such as `x_{10}` and `x_{11}`.
-- Click the three dots during fast scrolling to start editing immediately.
-- Jumping to a distant line in a long note keeps it in view as equation previews load. Scrolling manually cancels the adjustment.
-- Static previews keep MathLive’s built-in macros, including `\R`, `\iff` and `\ket`, when you add your own definitions. Changing your macros refreshes cached previews.
+### Faster previews in long notes
+
+- **Always visible** now shows a static MathLive preview until you click an equation or move into it with the arrow keys. Equations with empty slots stay editable so the placeholders remain visible.
+- Opening a note with many block equations now loads fewer previews outside the visible area. Scrolling back reuses recently viewed equations.
+
+### Interface and documentation
+
+- The plugin now follows Obsidian’s language setting. It supports English, Simplified and Traditional Chinese, Japanese, Korean, German, Spanish, French and Hebrew. Other languages fall back to English.
+- The [English](https://github.com/MizarZh/mathlive-in-editor-mode/blob/0.6.1/README.md) and [简体中文](https://github.com/MizarZh/mathlive-in-editor-mode/blob/0.6.1/README.zh-CN.md) READMEs include GIFs of block editing, inline fields and custom shortcuts.
+
+### Fixes
+
+- Jumping to a distant line keeps it in view while equations load. Scrolling manually cancels the adjustment.
+- Static previews now recognize MathLive’s built-in macros such as `\R`, `\iff` and `\ket` alongside your own definitions. Editing a macro refreshes the affected previews.
 
 ## 0.6.0
 

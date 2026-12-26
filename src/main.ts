@@ -1,4 +1,5 @@
-import { Notice, Plugin } from "obsidian";
+import { setLanguage, t } from "./i18n";
+import { getLanguage, Notice, Plugin } from "obsidian";
 import { getDisplayMode, loadDisplaySettings } from "./display-mode";
 import { MathJaxSync } from "./mathjax-sync";
 import { mathliveListFieldWrapper } from "./mathlive-plugin";
@@ -10,7 +11,7 @@ import {
 	Global,
 	parseMathLiveSettings,
 } from "./settings-model";
-import { MathLiveEditorModeSettingsTab, TOGGLE_FIELDS_NAME } from "./setting";
+import { MathLiveEditorModeSettingsTab } from "./setting";
 
 export default class MathLiveInEditorMode extends Plugin {
 	settings: MathLiveEditorModePluginSettings;
@@ -24,10 +25,21 @@ export default class MathLiveInEditorMode extends Plugin {
 		// this.app.emulateMobile(true);
 		// this.app.emulateMobile(false);
 
+		const locale = setLanguage(getLanguage());
 		await this.loadSettings();
 
 		if (customElements.get("math-field") === undefined)
 			customElements.define("math-field", MathfieldElement);
+
+		// A hot reload can leave the original custom element registered.
+		const field = customElements.get("math-field") as typeof MathfieldElement;
+		if ("locale" in field) {
+			const previous = field.locale;
+			field.locale = locale;
+			this.register(() => {
+				if (field.locale === locale) field.locale = previous;
+			});
+		}
 
 		this.addSettingTab(new MathLiveEditorModeSettingsTab(this.app, this));
 
@@ -46,11 +58,11 @@ export default class MathLiveInEditorMode extends Plugin {
 
 		this.addCommand({
 			id: "toggle-on-demand",
-			name: "Toggle on-demand editing",
+			name: t.toggleDemand,
 			callback: async () => {
 				const s = this.settings;
 				if (!s.blockDisplay && !s.inlineDisplay) {
-					new Notice("Choose a MathLive display mode in settings first.");
+					new Notice(t.chooseMode);
 					return;
 				}
 				s.display = true;
@@ -59,13 +71,13 @@ export default class MathLiveInEditorMode extends Plugin {
 				if (s.blockDisplay) s.blockOnDemand = !s.blockOnDemand;
 				if (s.inlineDisplay) s.inlineOnDemand = !s.inlineOnDemand;
 				await this.saveSettings();
-				new Notice("Toggled on-demand editing for enabled equations.");
+				new Notice(t.demandToggled);
 			},
 		});
 
 		this.addCommand({
 			id: "toggle-mathfield",
-			name: TOGGLE_FIELDS_NAME,
+			name: t.toggleFields,
 			editorCallback: async () => {
 				this.settings.display = !this.settings.display;
 				await this.saveSettings();

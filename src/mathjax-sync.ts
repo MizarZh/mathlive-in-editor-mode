@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { finishRenderMath, loadMathJax, Notice, renderMath } from "obsidian";
 import type { MacroDictionary } from "mathlive";
 import { macroDefinition } from "./utils";
@@ -126,12 +127,12 @@ export class MathJaxSync {
 				register(name, new Macro(name, expand, [macro.def, macro.args]));
 			}
 			refreshPreviews(changed);
-			if (skipped.length) new Notice("MathJax skipped existing or unsupported commands: " + skipped.join(", "));
+			if (skipped.length) new Notice(t.skipped.replace("{names}", () => "\u2066" + skipped.join(", ") + "\u2069"));
 		} catch (error) {
 			if (revision !== this.revision) return;
 			this.dispose();
 			console.warn("MathLive macro sync failed", error);
-			new Notice("MathJax sync is unavailable. Use Copy for MathJax instead.");
+			new Notice(t.syncFailed);
 		}
 	}
 }

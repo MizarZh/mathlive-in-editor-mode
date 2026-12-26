@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { parse } from "json5";
 
 export type RuleKind = "macros" | "inlineShortcuts" | "keybindings";
@@ -48,9 +49,9 @@ export function serializeRules(kind: RuleKind, rows: Rule[]): string {
 export function ruleError(kind: RuleKind, rows: Rule[]): string {
 	const keys = new Set<string>();
 	for (const { key, value } of rows) {
-		if (!key.trim() || !value.trim()) return "Fill in both fields or remove the unfinished row.";
-		if (kind === "macros" && key.startsWith("\\")) return "Enter the macro name without the backslash.";
-		if (keys.has(key)) return "Each row needs a different name or key combination.";
+		if (!key.trim() || !value.trim()) return t.missingRule;
+		if (kind === "macros" && key.startsWith("\\")) return t.macroSlash;
+		if (keys.has(key)) return t.duplicateRule;
 		keys.add(key);
 	}
 	return "";

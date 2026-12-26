@@ -1,3 +1,11 @@
+.mathlive-customization :is(input, textarea, math-field, .mathlive-rule-command, .mathlive-rule-result, .mathlive-shortcut-editor, code),
+.obsidian-mathlive-codemirror-wrapper > :is(.stat, math-field) {
+	direction: ltr;
+	unicode-bidi: isolate;
+}
+
+.mathlive-rule-labels span { overflow-wrap: anywhere; }
+
 .mathlive-customization {
 	margin-block: var(--size-4-4);
 }
@@ -144,7 +152,7 @@
 .mathlive-rule-result::-webkit-scrollbar { display: none; }
 .mathlive-rule-labels span:nth-child(3) { text-align: center; }
 .mathlive-rule-action input { margin-top: 4px; }
-.mathlive-rules-footer { margin-top: 12px; }
+.mathlive-rules-footer { margin-top: 12px; flex-wrap: wrap; }
 .mathlive-rule-error {
 	font-size: var(--font-ui-small);
 	margin-top: 8px;

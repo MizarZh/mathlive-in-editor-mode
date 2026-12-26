@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { parse as json5parse } from "json5";
 import type {
 	InlineShortcutDefinitions,
@@ -106,12 +107,12 @@ export function parseMathLiveSettings(
 	try {
 		result.macros = parseDictionary(settings.macros) as MacroDictionary;
 	} catch {
-		result.errors.macros = "Enter a valid JSON5 object that maps macro names to definitions.";
+		result.errors.macros = t.invalidMacros;
 	}
 	try {
 		result.inlineShortcuts = parseDictionary(settings.inlineShortcuts) as InlineShortcutDefinitions;
 	} catch {
-		result.errors.inlineShortcuts = "Enter a valid JSON5 object that maps shortcuts to LaTeX.";
+		result.errors.inlineShortcuts = t.invalidShortcuts;
 	}
 	try {
 		const keybindings: unknown = json5parse(settings.keybindings.trim() || "[]");
@@ -120,7 +121,7 @@ export function parseMathLiveSettings(
 		}
 		result.keybindings = keybindings;
 	} catch {
-		result.errors.keybindings = "Enter a JSON5 array. Each keybinding needs a key and a command.";
+		result.errors.keybindings = t.invalidBindings;
 	}
 
 	return result;

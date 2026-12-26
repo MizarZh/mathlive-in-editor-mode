@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The plugin follows Obsidian’s language in English, Simplified and Traditional Chinese, Japanese, Korean, German, Spanish, French and Hebrew. Other languages fall back to English.
 - **Always visible** now shows static MathLive previews and opens an editor when you click or use the arrow keys. Recently viewed equations load from a bounded cache. Equations with empty placeholder slots keep a live editor.
 - Opening a note with block equations renders fewer off-screen previews. Similar equations can share sanitized layouts, including simple expressions such as `x_{10}` and `x_{11}`.
 - Click the three dots during fast scrolling to start editing immediately.

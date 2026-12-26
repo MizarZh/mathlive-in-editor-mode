@@ -58,6 +58,7 @@ Markdown note ──► CodeMirror document ──► Obsidian Live Preview (Mat
 ### Settings, assets, and build
 
 - `src/display-mode.ts`: per-type display modes, new-install defaults and compatibility with legacy display flags.
+- `src/i18n/`: UI messages keyed by the English catalog and locale mapping for Obsidian and MathLive. Keep saved values and command IDs language-independent.
 - `src/settings-model.ts`: settings schema, defaults, JSON5 parsing, validation, and parsed runtime cache types.
 - `src/settings-preview.ts`: disposable math field and linked LaTeX input in the settings window. Reuse the editor configuration without connecting the preview to a note.
 - `src/setting.ts`: Obsidian settings UI, field-level validation display, and debounced save triggers.

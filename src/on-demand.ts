@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { InlinePlacement, panelPosition } from "./inline-placement";
 import { getDisplayMode } from "./display-mode";
 import { EditorSelection, StateEffect, type StateField } from "@codemirror/state";
@@ -38,7 +39,7 @@ export function onDemandEditing(settings: MathLiveEditorModePluginSettings, temp
 				const button = this.view.dom.ownerDocument.createElement("button");
 				button.type = "button";
 				button.className = "clickable-icon mathlive-edit-source";
-				button.setAttribute("aria-label", "Edit LaTeX source");
+				button.setAttribute("aria-label", t.editSource);
 				setIcon(button, "code-2");
 				button.addEventListener("mousedown", ev => ev.preventDefault());
 				button.addEventListener("click", this.editSource);

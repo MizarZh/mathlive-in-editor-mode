@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 export class KeyboardCollapseButtonManager {
 	private static readonly instances = new Map<
 		Document,
@@ -73,8 +74,8 @@ export class KeyboardCollapseButtonManager {
 		button.textContent = "✕";
 		button.setAttribute("role", "button");
 		button.setAttribute("tabindex", "0");
-		button.setAttribute("aria-label", "Collapse keyboard");
-		button.dataset.tooltip = "Collapse keyboard";
+		button.setAttribute("aria-label", t.collapse);
+		button.dataset.tooltip = t.collapse;
 		const hide = () => this.ownerWindow.mathVirtualKeyboard?.hide();
 		button.addEventListener("click", hide);
 		button.addEventListener("keydown", (event) => {

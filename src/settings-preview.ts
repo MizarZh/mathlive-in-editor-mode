@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import type { MathfieldElement } from "mathlive";
 import type MathLiveInEditorMode from "./main";
 import { applyMathLiveSettings } from "./mathlive-settings-applier";
@@ -7,8 +8,8 @@ import { applyMathLiveSettings } from "./mathlive-settings-applier";
 function mountField(parent: HTMLElement): MathfieldElement {
 	const field = document.createElement("math-field") as MathfieldElement;
 	const sheets = Array.from(field.shadowRoot?.adoptedStyleSheets ?? []);
-	field.setAttribute("aria-label", "Try MathLive");
-	field.setAttribute("placeholder", "\\text{Type an equation here}");
+	field.setAttribute("aria-label", t.tryMathLive);
+	field.setAttribute("placeholder", "\\text{" + t.tryEquation + "}");
 	field.mathVirtualKeyboardPolicy = "manual";
 	parent.appendChild(field);
 	const target = parent.ownerDocument.defaultView;
@@ -29,11 +30,11 @@ export function createSettingsPreview(parent: HTMLElement, plugin: MathLiveInEdi
 	const padding = pane && pane.ownerDocument.defaultView?.getComputedStyle(pane).paddingTop;
 	if (padding) panel.style.setProperty("--mathlive-pane-padding", padding);
 	const header = panel.createDiv({ cls: "mathlive-preview-header" });
-	header.createEl("strong", { text: "Try your settings" });
-	const clear = header.createEl("button", { text: "Clear", attr: { type: "button" } });
+	header.createEl("strong", { text: t.trySettings });
+	const clear = header.createEl("button", { text: t.clear, attr: { type: "button" } });
 	panel.createDiv({
 		cls: "setting-item-description",
-		text: "Try a shortcut or enter LaTeX below. The test equation is never saved.",
+		text: t.tryHelp,
 	});
 	const status = panel.createDiv({ cls: "mathlive-preview-status", attr: { role: "status" } });
 	const field = mountField(panel);
@@ -41,7 +42,7 @@ export function createSettingsPreview(parent: HTMLElement, plugin: MathLiveInEdi
 	label.createSpan({ text: "LaTeX" });
 	const source = label.createEl("input", {
 		type: "text",
-		placeholder: "Type LaTeX without dollar signs",
+		placeholder: t.latexHint,
 		attr: { spellcheck: "false", autocomplete: "off" },
 	});
 
@@ -58,7 +59,7 @@ export function createSettingsPreview(parent: HTMLElement, plugin: MathLiveInEdi
 		const errors = plugin.global.parsedSettings.errors;
 		const invalid = Object.keys(errors).length > 0;
 		status.hidden = !invalid;
-		status.setText(invalid ? "Invalid settings are ignored until corrected." : "");
+		status.setText(invalid ? t.invalidSettings : "");
 		const lastMacros = field.dataset.macros;
 		applyMathLiveSettings(field, plugin.settings, plugin.global);
 		// MathLive ignores setValue with identical LaTeX, even after redefining a macro.

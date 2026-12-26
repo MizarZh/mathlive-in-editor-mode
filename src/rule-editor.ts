@@ -1,32 +1,9 @@
+import { t } from "./i18n";
 import { finishRenderMath, Notice, renderMath, setIcon } from "obsidian";
 import type MathLiveInEditorMode from "./main";
 import { readRules, ruleError, serializeRules, shortcutConflicts, shortcutPreview, type Rule, type RuleKind } from "./rule-model";
 import { parseMathLiveSettings } from "./settings-model";
 import { macros2newcommands } from "./utils";
-
-const groups = {
-	macros: {
-		title: "Macros", add: "Add macro", columns: ["Command", "Expands to"],
-		hint: "Use a single backslash in LaTeX. Previews show #1 and #2 as a and b.",
-		example: ["RR", "\\mathbb{R}"],
-	},
-	inlineShortcuts: {
-		title: "Inline shortcuts", add: "Add shortcut", columns: ["Type", "Insert LaTeX"],
-		hint: "Click #? to insert a placeholder at the cursor. Press Tab in MathLive to move to the next empty box.",
-		example: ["ifty", "\\infty"],
-	},
-	keybindings: {
-		title: "Keybindings", add: "Add keybinding", columns: ["Keys", "Action"],
-		hint: "Click the Keys box and press a key combination, then choose an action.",
-		example: ["ctrl+alt+a", "selectAll"],
-	},
-} as const;
-
-const commands: Record<string, string> = {
-	selectAll: "Select all", undo: "Undo", redo: "Redo", moveToNextPlaceholder: "Next placeholder",
-	moveToPreviousPlaceholder: "Previous placeholder", moveToMathfieldStart: "Start of equation",
-	moveToMathfieldEnd: "End of equation", deleteBackward: "Delete backward",
-};
 
 function button(parent: HTMLElement, label: string, icon?: string) {
 	const el = parent.createEl("button", { attr: { type: "button", "aria-label": label } });
@@ -66,13 +43,37 @@ function drawFormula(output: HTMLElement, value: string) {
 
 export function createRuleEditor(parent: HTMLElement, plugin: MathLiveInEditorMode,
 	kind: RuleKind, refresh: () => void) {
+	const groups = {
+		macros: {
+			title: t.macros, add: t.addMacro, columns: [t.command, t.expands],
+			hint: t.macroHint,
+			example: ["RR", "\\mathbb{R}"],
+		},
+		inlineShortcuts: {
+			title: t.shortcuts, add: t.addShortcut, columns: [t.type, t.insertLatex],
+			hint: t.shortcutHint,
+			example: ["ifty", "\\infty"],
+		},
+		keybindings: {
+			title: t.bindings, add: t.addBinding, columns: [t.keys, t.action],
+			hint: t.bindingHint,
+			example: ["ctrl+alt+a", "selectAll"],
+		},
+	} as const;
+
+	const commands: Record<string, string> = {
+		selectAll: t.selectAll, undo: t.undo, redo: t.redo, moveToNextPlaceholder: t.nextSlot,
+		moveToPreviousPlaceholder: t.previousSlot, moveToMathfieldStart: t.equationStart,
+		moveToMathfieldEnd: t.equationEnd, deleteBackward: t.backspace,
+	};
+
 	const group = groups[kind];
 	const binding = kind === "keybindings";
 	const panel = parent.createDiv({ cls: "mathlive-rules" });
 	panel.dataset.kind = kind;
 	const header = panel.createDiv({ cls: "mathlive-rules-header" });
 	header.createEl("strong", { text: group.title });
-	const toggle = button(header, "Raw");
+	const toggle = button(header, t.raw);
 	let rows = readRules(kind, plugin.settings[kind]);
 	const help = panel.createDiv({ cls: "setting-item-description" });
 	const table = panel.createDiv();
@@ -85,16 +86,16 @@ export function createRuleEditor(parent: HTMLElement, plugin: MathLiveInEditorMo
 	const footer = panel.createDiv({ cls: "mathlive-rules-footer" });
 	const add = button(footer, "+ " + group.add);
 	if (kind === "macros") {
-		const copy = button(footer, "Copy for MathJax");
+		const copy = button(footer, t.copy);
 		copy.onclick = async () => {
-			if (!error.hidden) return void new Notice("Fix the highlighted rule before copying.");
+			if (!error.hidden) return void new Notice(t.fixBeforeCopy);
 			const latex = macros2newcommands(plugin.settings.macros || "{}");
-			if (!latex) return void new Notice("No macros to copy.");
+			if (!latex) return void new Notice(t.nothingToCopy);
 			try {
 				await navigator.clipboard.writeText(latex);
-				new Notice("LaTeX definitions copied.");
+				new Notice(t.copied);
 			} catch {
-				new Notice("Could not copy the definitions. Check clipboard access.");
+				new Notice(t.copyFailed);
 			}
 		};
 	}
@@ -112,17 +113,18 @@ export function createRuleEditor(parent: HTMLElement, plugin: MathLiveInEditorMo
 		warning.hidden = !conflicts.length;
 		if (!conflicts.length) return;
 		const custom = new Set(keys);
-		const label = (name: string) => custom.has(name) ? name : name + " (built-in)";
-		warning.createEl("strong", { text: "Shortcut overlap" });
+		const label = (name: string) => custom.has(name) ? name : name + " " + t.builtIn;
+		warning.createEl("strong", { text: t.overlap });
 		const more = warning.ownerDocument.createElement("details");
 		more.hidden = conflicts.length <= 3;
-		if (!more.hidden) more.createEl("summary", { text: "Show " + (conflicts.length - 3) + " more" });
+		if (!more.hidden) more.createEl("summary", { text: t.more.replace("{count}", String(conflicts.length - 3)) });
 		for (const [index, { prefix, longer }] of conflicts.entries()) {
 			const line = (index < 3 ? warning : more).createDiv();
-			line.createEl("code", { text: label(prefix) });
-			line.appendText(" may expand before you finish typing ");
-			line.createEl("code", { text: label(longer) });
-			line.appendText(".");
+			for (const part of t.conflict.split(/(\{short\}|\{long\})/)) {
+				if (part === "{short}" || part === "{long}") {
+					line.createEl("code", { text: label(part === "{short}" ? prefix : longer), attr: { dir: "ltr" } });
+				} else line.appendText(part);
+			}
 		}
 		warning.appendChild(more);
 	}
@@ -135,7 +137,7 @@ export function createRuleEditor(parent: HTMLElement, plugin: MathLiveInEditorMo
 	}
 	function apply() {
 		const invalid = parseMathLiveSettings({ ...plugin.settings, [kind]: source.value }).errors[kind];
-		if (invalid) return showError(invalid + " Changes have not been saved.");
+		if (invalid) return showError(invalid + " " + t.unsaved);
 		plugin.settings[kind] = source.value;
 		plugin.scheduleSettingsSave();
 		refresh();
@@ -169,12 +171,12 @@ export function createRuleEditor(parent: HTMLElement, plugin: MathLiveInEditorMo
 		key.oninput = update;
 		value.oninput = update;
 		if (binding) {
-			key.placeholder = "Press keys…";
+			key.placeholder = t.pressKeys;
 			recordKeys(key, update);
 			const action = line.createDiv({ cls: "mathlive-rule-action" });
-			const select = action.createEl("select", { cls: "dropdown", attr: { "aria-label": "Choose action" } });
+			const select = action.createEl("select", { cls: "dropdown", attr: { "aria-label": t.chooseAction } });
 			for (const [id, name] of Object.entries(commands)) select.createEl("option", { text: name, value: id });
-			select.createEl("option", { text: "Custom command…", value: "" });
+			select.createEl("option", { text: t.customCommand, value: "" });
 			select.value = Object.prototype.hasOwnProperty.call(commands, value.value) ? value.value : "";
 			action.appendChild(value);
 			value.hidden = !!select.value;
@@ -195,7 +197,7 @@ export function createRuleEditor(parent: HTMLElement, plugin: MathLiveInEditorMo
 				const editor = line.createDiv({ cls: "mathlive-shortcut-editor" });
 				editor.appendChild(value);
 				const insert = button(editor, "#?");
-				insert.setAttribute("aria-label", "Insert placeholder");
+				insert.setAttribute("aria-label", t.insertSlot);
 				insert.onmousedown = event => event.preventDefault();
 				insert.onclick = () => {
 					value.focus();
@@ -210,7 +212,7 @@ export function createRuleEditor(parent: HTMLElement, plugin: MathLiveInEditorMo
 			draw();
 			value.oninput = () => { update(); draw(); };
 		}
-		const remove = button(line, "Remove row", "trash-2");
+		const remove = button(line, t.remove, "trash-2");
 		remove.onclick = () => {
 			if (!rows) return;
 			rows.splice(rows.indexOf(rule), 1);
@@ -226,13 +228,13 @@ export function createRuleEditor(parent: HTMLElement, plugin: MathLiveInEditorMo
 		table.hidden = raw;
 		add.hidden = raw;
 		footer.hidden = raw && kind !== "macros";
-		toggle.setText(raw ? "Rows" : "Raw");
-		toggle.setAttribute("aria-label", raw ? "Switch to rows" : "Edit raw JSON5");
-		help.setText(raw ? "Use JSON5 with escaped backslashes. Advanced rules and comments stay in this editor." : group.hint);
+		toggle.setText(raw ? t.rows : t.raw);
+		toggle.setAttribute("aria-label", raw ? t.switchRows : t.editRaw);
+		help.setText(raw ? t.rawHint : group.hint);
 		if (!raw && rows) {
 			const labels = table.createDiv({ cls: "mathlive-rule mathlive-rule-labels" });
 			for (const name of group.columns) labels.createSpan({ text: name });
-			if (!binding) labels.createSpan({ text: "Preview" });
+			if (!binding) labels.createSpan({ text: t.preview });
 			for (const rule of rows) makeRow(rule);
 		}
 		showError(plugin.global.parsedSettings.errors[kind]);
@@ -250,7 +252,7 @@ export function createRuleEditor(parent: HTMLElement, plugin: MathLiveInEditorMo
 	toggle.onclick = () => {
 		if (source.hidden && rows && ruleError(kind, rows)) return showError(ruleError(kind, rows));
 		if (!source.hidden && !rows) {
-			if (error.hidden) new Notice("Keep this configuration in JSON5 to preserve comments or advanced options.");
+			if (error.hidden) new Notice(t.keepRaw);
 			return;
 		}
 		render(source.hidden);
